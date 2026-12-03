@@ -1,0 +1,182 @@
+function [xd,yd,zd]=Trayectorias_deseadas(t)
+
+%% Comandos de voz - UR15 (control cinemático, Simulink)
+% La HMI (hmi_voz.py) deja un número en comando_voz.txt:
+%   1/2/3 = банан/яблоко/апельсин -> toma esa fruta de la mesa y la deja en la mano del humano
+%   4     = мусор (basura)       -> toma lo que la persona tiene en la mano (fruta o botella)
+%                                    y lo tira al bote
+%   5     = водка                -> "robot borracho": lleva la botella de vodka a la mano,
+%                                    tambaleándose y con una espiral antes de entregarla
+% Planificación cartesiana entre waypoints (elige con 'metodo'):
+%   1 = Polinomio quíntico  s(t) = c0 + c1 t + ... + c5 t^5  (pos., vel. y acel. cero en extremos)
+%   2 = Perfil trapezoidal LSPB (acelera - velocidad constante - frena)
+% Reloj discreto (8 ms). Stop Time = inf. Pacing = tiempo real.
+coder.extrinsic('leer_comando_voz', 'RoboDK_escena_UR15');
+coder.extrinsic('addpath', 'fileparts', 'get_param');
+
+metodo = 1;
+
+persistent ocupado t0 fruta modo
+if isempty(ocupado)
+    ocupado = 0;  t0 = 0;  fruta = 1;  modo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+    RoboDK_escena_UR15(-1, 1);    % frutas a su lugar, pinza abierta, comando pendiente borrado
+end
+
+% Geometría [m] (base del robot al nivel de la mesa; posiciones de la BRIDA)
+P0  = [0.6525, -0.1824, 0.7227];  % HOME = CD de [0 -90 -90 -90 90 180]° (condición inicial del integrador)
+xO  = [0.70, 0.85, 1.00, 0.68];   % posición de cada objeto en el escritorio
+yO  = [-0.06, -0.06, -0.06, 0.12];  %   (plátano, manzana, naranja, botella)
+cF  = [0.024, 0.038, 0.037, 0.255]; % altura del punto de agarre (la botella se toma del cuello)
+Lg  = 0.130;                      % brida -> centro de agarre de la pinza
+zA  = 0.40;                       % altura de aproximación
+zAV = 0.75;                       % altura de aproximación para la botella (es alta)
+xM  = 0.75;  yM = 0.357;          % mano de la persona
+zP  = 0.299;                      % superficie de la palma
+xB  = 0.10;  yB = 0.75;  zB = 0.0;    % sobre el bote de basura (lado libre, sin cruzar el escritorio)
+Rs  = 0.08;  nv = 1.5;            % espiral del borracho: radio inicial [m] y vueltas
+Tent = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 1.2];       % entrega: 6.7 s
+Tbas = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 2.4];       % basura:  7.9 s
+Tv   = [2.4 1.2 0.3 1.2 3.0 3.0 1.2 0.3 1.2 2.4];     % vodka:  16.2 s (lento, con espiral)
+
+% 1) Esperando en HOME: revisa si llegó un comando de voz
+if ocupado == 0
+    cmd = 0;
+    cmd = leer_comando_voz();
+    if cmd >= 1 && cmd <= 3
+        modo = 1;  fruta = cmd;  t0 = t;  ocupado = 1;
+    elseif cmd == 4
+        fm = 0;
+        fm = RoboDK_escena_UR15(0, fruta);       % ¿qué tiene el humano en la mano? (1-3 fruta, 4 botella)
+        if fm >= 1 && fm <= 4
+            modo = 2;  fruta = fm;  t0 = t;  ocupado = 1;
+        end
+    elseif cmd == 5
+        modo = 3;  fruta = 4;  t0 = t;  ocupado = 1;     % objeto 4 = botella
+    end
+end
+
+xd = P0(1);  yd = P0(2);  zd = P0(3);
+estado = 0;
+
+% 2) Ejecuta el ciclo del modo activo
+%    tipo de tramo: 0 recto | 1 tambaleándose | 2 espiral que se cierra sobre el punto final
+if ocupado == 1
+    tau = t - t0;
+    zH  = zP + cF(fruta) + Lg;                    % brida sobre la palma
+    if modo == 3
+        % ---- Vodka: lleva la botella a la mano, tambaleándose y con una espiral al final ----
+        xV = xO(4);  yV = yO(4);  zG = cF(4) + Lg;
+        W = [P0;
+             xV yV zAV;   xV yV zG;   xV yV zG;           % baja y agarra la botella
+             xV yV zAV;   xM yM-Rs zH+0.20;               % se la lleva tambaleándose
+             xM yM zH+0.12;                               % espiral sobre la mano
+             xM yM zH;    xM yM zH;   xM yM zH+0.12;      % la deja y sube
+             P0];
+        tipo = [1 0 0 0 1 2 0 0 0 1];
+        [xd, yd, zd, fin] = recorre(tau, W, Tv, tipo, metodo, nv);
+        estado = fase(tau, Tv, 7, 1, 3);           % agarra al final del tramo 2, suelta al final del 7
+    else
+        if modo == 1
+            % ---- Entrega: de la mesa a la mano ----
+            x = xO(fruta);  y = yO(fruta);  zG = cF(fruta) + Lg;
+            W = [P0;
+                 x y zA;   x y zG;   x y zG;                   % baja y agarra
+                 x y zA;   xM yM zH+0.12;  xM yM zH;           % lleva a la mano
+                 xM yM zH;    xM yM zH+0.12;                   % entrega y sube
+                 P0];
+            T = Tent;  e1 = 1;  e3 = 3;
+        else
+            % ---- Basura: de la mano al bote ----
+            W = [P0;
+                 xM yM zH+0.12;  xM yM zH;  xM yM zH;          % toma de la mano
+                 xM yM zH+0.12;  xB yB zA;  xB yB zB;          % lleva al bote
+                 xB yB zB;       xB yB zA;                     % suelta y sube
+                 P0];
+            T = Tbas;  e1 = 5;  e3 = 4;
+        end
+        [xd, yd, zd, fin] = recorre(tau, W, T, zeros(1, 9), metodo, nv);
+        estado = fase(tau, T, 6, e1, e3);          % agarra al final del tramo 2, suelta al final del 6
+    end
+    if fin
+        ocupado = 0;
+    end
+end
+
+RoboDK_escena_UR15(estado, fruta);
+end
+
+%% ---------- Funciones locales ----------
+function [x, y, z, fin] = recorre(tau, W, T, tipo, metodo, nv)
+% Posición deseada en el instante tau recorriendo los waypoints W con los tiempos T
+x = W(end,1);  y = W(end,2);  z = W(end,3);
+fin = tau >= sum(T);
+t1 = 0;
+for k = 1:numel(T)
+    if tau < t1 + T(k)
+        s = escala_tiempo(tau - t1, T(k), metodo);
+        P = W(k,:) + (W(k+1,:) - W(k,:))*s;
+        if tipo(k) == 1                                    % tambaleo (cero al llegar y al salir)
+            e = sin(pi*(tau - t1)/T(k))^2;
+            d = [sin(1.3*tau) + 0.5*sin(3.1*tau + 1), ...
+                 sin(0.9*tau + 0.5) + 0.6*sin(2.3*tau), ...
+                 0.5*sin(1.7*tau + 2) + 0.3*sin(3.7*tau)];
+            P = P + 0.07*e*d;
+        elseif tipo(k) == 2                                % espiral que se cierra sobre W(k+1)
+            r0 = sqrt((W(k,1) - W(k+1,1))^2 + (W(k,2) - W(k+1,2))^2);
+            r  = r0*(1 - s);
+            ph = atan2(W(k,2) - W(k+1,2), W(k,1) - W(k+1,1)) + 2*pi*nv*s;
+            P(1) = W(k+1,1) + r*cos(ph);
+            P(2) = W(k+1,2) + r*sin(ph);
+        end
+        x = P(1);  y = P(2);  z = P(3);
+        return
+    end
+    t1 = t1 + T(k);
+end
+end
+
+function e = fase(tau, T, kS, e1, e3)
+% Estado de la pinza: e1 hasta agarrar (fin del tramo 2), 2 con el objeto, e3 al soltar (fin del tramo kS)
+tS = 0;
+for k = 1:kS
+    tS = tS + T(k);
+end
+if tau < T(1) + T(2)
+    e = e1;
+elseif tau < tS
+    e = 2;
+else
+    e = e3;
+end
+end
+
+function s = escala_tiempo(t, T, metodo)
+% Avance normalizado s de 0 a 1 en el tiempo T
+if metodo == 1
+    % Polinomio quíntico con s(0)=0, s(T)=1 y velocidad/aceleración cero en ambos extremos
+    c = coef_quintico(0, 1, 0, 0, 0, 0, T);
+    s = c(1) + c(2)*t + c(3)*t^2 + c(4)*t^3 + c(5)*t^4 + c(6)*t^5;
+else
+    % Perfil trapezoidal (LSPB): rampas de 25% de T
+    tb = 0.25*T;  vmax = 1/(T - tb);  acc = vmax/tb;
+    if t < tb
+        s = 0.5*acc*t^2;
+    elseif t < T - tb
+        s = 0.5*acc*tb^2 + vmax*(t - tb);
+    else
+        s = 1 - 0.5*acc*(T - t)^2;
+    end
+end
+end
+
+function c = coef_quintico(q0, qf, v0, vf, a0, af, T)
+% Coeficientes c0..c5 del polinomio quíntico a partir de las 6 condiciones de frontera
+M = [1  0   0     0       0        0;
+     0  1   0     0       0        0;
+     0  0   2     0       0        0;
+     1  T   T^2   T^3     T^4      T^5;
+     0  1   2*T   3*T^2   4*T^3    5*T^4;
+     0  0   2     6*T     12*T^2   20*T^3];
+c = M \ [q0; v0; a0; qf; vf; af];
+end

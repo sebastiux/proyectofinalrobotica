@@ -1,0 +1,18 @@
+_site/
+.sass-cache/
+.jekyll-cache/
+.jekyll-metadata
+.bundle/
+vendor/
+
+# artefactos de Python
+__pycache__/
+*.pyc
+
+# archivos de ejecución de la HMI (se crean al correr el proyecto)
+UR15_proyecto/comando_voz.txt
+UR15_proyecto/comando_voz.txt.tmp
+UR15_proyecto/estado_matlab.txt
+
+# modelo de voz Vosk (se descarga aparte, ~45 MB)
+UR15_proyecto/vosk-model-*/

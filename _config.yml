@@ -1,0 +1,56 @@
+title: UR15 · HRI por voz
+description: Documentación del proyecto final de Robótica — UR15 en RoboDK controlado desde MATLAB/Simulink con comandos de voz en ruso (interacción humano-robot)
+
+# GitHub Pages: modo recomendado
+remote_theme: just-the-docs/just-the-docs
+plugins:
+  - jekyll-remote-theme
+  - jekyll-seo-tag
+
+# Project Page de GitHub Pages
+url: "https://sebastiux.github.io"
+baseurl: "/proyectofinalrobotica"
+
+# Configuración de formato, header y footer
+just_the_docs:
+  custom_css:
+    - "assets/css/custom.css"
+  footer_content: ""
+
+# Diagramas Mermaid (bloques ```mermaid en Markdown)
+mermaid:
+  version: "10.9.1"
+
+# Cajas de aviso ({: .note }, {: .warning }, ...)
+callouts:
+  note:
+    title: Nota
+    color: blue
+  important:
+    title: Importante
+    color: green
+  warning:
+    title: Atención
+    color: red
+  highlight:
+    color: yellow
+
+search_enabled: true
+search:
+  heading_level: 2
+
+aux_links:
+  "Repositorio en GitHub":
+    - "https://github.com/sebastiux/proyectofinalrobotica"
+
+permalink: pretty
+
+exclude:
+  - "Gemfile"
+  - "Gemfile.lock"
+  - "node_modules"
+  - "vendor"
+  # Código del proyecto y scripts: se consultan en GitHub, no son páginas del sitio.
+  - "UR15_proyecto"
+  - "tools"
+  - "README.md"

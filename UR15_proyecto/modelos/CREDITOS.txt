@@ -1,0 +1,15 @@
+Modelos 3D (descargados de Sketchfab por el usuario; convertidos a mm, Z arriba y divididos en piezas por color):
+
+- Apple            — Moshe Caine            — CC BY 4.0 — https://sketchfab.com/3d-models/apple-da0cfd4c6a4e41c5aaf06797b463235b
+                     (reducido de 775k a 3k triángulos)
+- Banana           — ShekhirevaVictoria     — CC BY 4.0 — https://sketchfab.com/3d-models/banana-e0c2951ac0ca47b8978b2a6eca426c3f
+- Orange           — RPSebb                 — Sketchfab Standard License — https://sketchfab.com/3d-models/orange-d86ab3f2c9934fb79bd82458fcd350a9
+- Ruski Standard vodka — lapologia          — CC BY 4.0 — https://sketchfab.com/3d-models/ruski-standard-vodka-5555de9eedb045ecb30f9039a7b17711
+- Table            — RedHorn                — CC BY 4.0 — https://sketchfab.com/3d-models/table-d56481de55aa48f182a2c8c3105df5fb
+- Trash Can        — Yury Misiyuk           — CC BY 4.0 — https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a
+- Wladimir P.      — jamray747              — CC BY 4.0 — https://sketchfab.com/3d-models/wladimir-p-2c7fdb9d20cd4c9199b17d4d32bee268
+                     (brazo derecho reposado al frente con la palma hacia arriba; brazo izquierdo abajo;
+                     reducido de 73k a 30k triángulos)
+
+Generados por código: pinza_cuerpo.stl, pinza_dedo.stl (y pedestal.stl en la carpeta principal).
+CC BY 4.0 exige dar crédito al autor: incluye esta lista en el reporte.

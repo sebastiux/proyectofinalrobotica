@@ -1,0 +1,181 @@
+{
+ "absolute": true,
+ "explode": false,
+ "parts": [
+  {
+   "name": "Escritorio",
+   "file": "escritorio_1.stl",
+   "color": "#3a1204",
+   "legend": true
+  },
+  {
+   "name": "Escritorio",
+   "file": "escritorio_2.stl",
+   "color": "#250000",
+   "legend": false
+  },
+  {
+   "name": "Escritorio",
+   "file": "escritorio_3.stl",
+   "color": "#4c1a08",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_1.stl",
+   "color": "#121210",
+   "legend": true
+  },
+  {
+   "name": "Persona",
+   "file": "humano_2.stl",
+   "color": "#d5937e",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_3.stl",
+   "color": "#ab7465",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_4.stl",
+   "color": "#3c3a39",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_5.stl",
+   "color": "#f3f3f3",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_6.stl",
+   "color": "#834d47",
+   "legend": false
+  },
+  {
+   "name": "Persona",
+   "file": "humano_7.stl",
+   "color": "#bcb0a5",
+   "legend": false
+  },
+  {
+   "name": "Bote de basura",
+   "file": "bote_1.stl",
+   "color": "#25292c",
+   "legend": true
+  },
+  {
+   "name": "Bote de basura",
+   "file": "bote_2.stl",
+   "color": "#354b59",
+   "legend": false
+  },
+  {
+   "name": "Pl\u00e1tano",
+   "file": "platano_1.stl",
+   "color": "#fadb47",
+   "legend": true
+  },
+  {
+   "name": "Pl\u00e1tano",
+   "file": "platano_2.stl",
+   "color": "#ebc233",
+   "legend": false
+  },
+  {
+   "name": "Pl\u00e1tano",
+   "file": "platano_3.stl",
+   "color": "#b88f29",
+   "legend": false
+  },
+  {
+   "name": "Manzana",
+   "file": "manzana_1.stl",
+   "color": "#c71f14",
+   "legend": true
+  },
+  {
+   "name": "Manzana",
+   "file": "manzana_2.stl",
+   "color": "#8c0d0d",
+   "legend": false
+  },
+  {
+   "name": "Manzana",
+   "file": "manzana_3.stl",
+   "color": "#eb9e2e",
+   "legend": false
+  },
+  {
+   "name": "Naranja",
+   "file": "naranja_1.stl",
+   "color": "#e77c27",
+   "legend": true
+  },
+  {
+   "name": "Naranja",
+   "file": "naranja_2.stl",
+   "color": "#6e812f",
+   "legend": false
+  },
+  {
+   "name": "Botella de vodka",
+   "file": "vodka_1.stl",
+   "color": "#111111",
+   "legend": true
+  },
+  {
+   "name": "Botella de vodka",
+   "file": "vodka_2.stl",
+   "color": "#111010",
+   "legend": false
+  },
+  {
+   "name": "Botella de vodka",
+   "file": "vodka_3.stl",
+   "color": "#dfdfdf",
+   "legend": false,
+   "opacity": 0.55
+  },
+  {
+   "name": "Pedestal",
+   "file": "pedestal.stl",
+   "color": "#4d4d4d",
+   "legend": true
+  },
+  {
+   "name": "UR15 (esquema en HOME, aproximado)",
+   "file": "ur15_esquema.stl",
+   "color": "#c8cdd2",
+   "legend": true
+  },
+  {
+   "name": "Juntas",
+   "file": "ur15_juntas.stl",
+   "color": "#5fd3e6",
+   "legend": false
+  },
+  {
+   "name": "Pinza",
+   "file": "pinza_cuerpo.stl",
+   "color": "#3a3a3a",
+   "legend": true
+  },
+  {
+   "name": "Pinza",
+   "file": "dedo_a.stl",
+   "color": "#3a3a3a",
+   "legend": false
+  },
+  {
+   "name": "Pinza",
+   "file": "dedo_b.stl",
+   "color": "#3a3a3a",
+   "legend": false
+  }
+ ]
+}

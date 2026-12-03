@@ -1,0 +1,575 @@
+---
+layout: default
+title: "Código: Simulink"
+nav_order: 6
+math: true
+---
+
+# Código: modelo de Simulink
+
+El modelo `Cntr_Cin_UR15_RoboDk.slx` conserva la estructura del modelo original del curso (UR3) adaptada al UR15. Todo el comportamiento está en **cuatro bloques MATLAB Function** y tres funciones de MATLAB que hablan con RoboDK.
+
+Archivos: [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto) · el código de cada bloque también está en `codigo_bloque_*.txt` para copiarlo y pegarlo.
+
+---
+
+## 1) Estructura del modelo
+
+```mermaid
+flowchart LR
+    CLK["Clock1<br/>(DigitalClock 8 ms)"] -->|t| TR["Planificación de<br/>trayectorias"]
+    TR -->|"xd, yd, zd"| GT["Goto xd · yd · zd"]
+    TR --> DER["Derivative ×3"] -->|"dxd, dyd, dzd"| GT
+    GT --> CC["Control Cinemático<br/>Posición UR15"]
+    K["Kx, Ky, Kz"] --> CC
+    CC -->|dq| INT["Integrator 1/s<br/>IC = HOME"]
+    INT -->|q| CD["Cinemática<br/>directa UR15"]
+    CD -->|"xr, yr, zr"| CC
+    INT -->|q| MV["Mover robot<br/>RoboDK UR15"]
+    INT --> DMX["Demux → q1…q6"]
+    CD --> ERR["error x, y, z<br/>Scopes · Record"]
+    MV -.->|"setJoints"| R[("RoboDK")]
+    TR -.->|"estado de la pinza"| R
+```
+
+**Figura 1:** Diagrama de bloques reconstruido del `.slx` (bloques y conexiones reales). Las líneas punteadas son llamadas a MATLAB que actúan sobre RoboDK.
+
+[![Detalle del modelo]({{ '/assets/img/simulink/modelo-detalle-trayectorias-control.png' | relative_url }})]({{ '/assets/img/simulink/modelo-detalle-trayectorias-control.png' | relative_url }})
+
+**Figura 2:** Detalle del modelo en Simulink: bloque de trayectorias con sus derivadas (izquierda) y entradas del bloque de control junto al integrador (derecha).
+
+### Configuración
+
+| Parámetro | Valor | Por qué |
+|:--|:--|:--|
+| Solver | `ode1` (Euler), paso fijo 8 ms | Una sola evaluación por paso: suficiente para el control cinemático y 4 veces más rápido que `ode4` |
+| Stop Time | `inf` | El robot espera comandos de voz indefinidamente |
+| Pacing | tiempo real (1×) | El robot de RoboDK se mueve a la velocidad real de la trayectoria |
+| Reloj | `DigitalClock` de 8 ms | Los bloques con variables `persistent` y llamadas `coder.extrinsic` necesitan tiempo de muestreo discreto |
+| Condición inicial del integrador | `[0; -pi/2; -pi/2; -pi/2; pi/2; pi]` | HOME `[0 −90 −90 −90 90 180]°`, igual que en RoboDK |
+| Kx, Ky, Kz | 1 | Con la prealimentación $$\dot X_d$$ basta una ganancia baja |
+
+{: .note }
+> Los bloques agregan la carpeta del `.slx` al path de MATLAB al arrancar (`addpath(fileparts(get_param(...)))`). Así el modelo encuentra `RoboDK_escena_UR15` y las demás funciones aunque MATLAB esté parado en otra carpeta.
+
+---
+
+## 2) Bloque «Planificación de trayectorias»
+
+Es el **cerebro del escenario**. En cada paso de 8 ms:
+
+1. Si el robot está en HOME, revisa si llegó un comando de voz (`leer_comando_voz`).
+2. Elige el ciclo según el comando: entrega (1–3), basura (4) o vodka (5). Para basura, primero le pregunta a la escena qué tiene la persona en la mano.
+3. Calcula la posición deseada de la brida recorriendo los waypoints con el perfil quíntico o LSPB (`metodo`).
+4. Calcula el **estado de la pinza** según el tiempo dentro del ciclo y se lo pasa a `RoboDK_escena_UR15`.
+
+Las funciones locales:
+
+- `recorre`: interpola los waypoints, con tramos rectos, con tambaleo o en espiral.
+- `fase`: decide el estado de la pinza.
+- `escala_tiempo`: aplica el quíntico o el LSPB.
+- `coef_quintico`: resuelve los 6 coeficientes del polinomio.
+
+```matlab
+% Fragmento: un ciclo de entrega
+if modo == 1
+    x = xO(fruta);  y = yO(fruta);  zG = cF(fruta) + Lg;
+    W = [P0;
+         x y zA;   x y zG;   x y zG;                   % baja y agarra
+         x y zA;   xM yM zH+0.12;  xM yM zH;           % lleva a la mano
+         xM yM zH;    xM yM zH+0.12;                   % entrega y sube
+         P0];
+    T = Tent;  e1 = 1;  e3 = 3;
+end
+[xd, yd, zd, fin] = recorre(tau, W, T, zeros(1, 9), metodo, nv);
+estado = fase(tau, T, 6, e1, e3);
+```
+
+<details markdown="1">
+<summary><strong>Código completo del bloque</strong> (<code>codigo_bloque_trayectorias.txt</code>)</summary>
+
+```matlab
+function [xd,yd,zd]=Trayectorias_deseadas(t)
+
+%% Comandos de voz - UR15 (control cinemático, Simulink)
+% La HMI (hmi_voz.py) deja un número en comando_voz.txt:
+%   1/2/3 = банан/яблоко/апельсин -> toma esa fruta de la mesa y la deja en la mano del humano
+%   4     = мусор (basura)       -> toma lo que la persona tiene en la mano (fruta o botella)
+%                                    y lo tira al bote
+%   5     = водка                -> "robot borracho": lleva la botella de vodka a la mano,
+%                                    tambaleándose y con una espiral antes de entregarla
+% Planificación cartesiana entre waypoints (elige con 'metodo'):
+%   1 = Polinomio quíntico  s(t) = c0 + c1 t + ... + c5 t^5  (pos., vel. y acel. cero en extremos)
+%   2 = Perfil trapezoidal LSPB (acelera - velocidad constante - frena)
+% Reloj discreto (8 ms). Stop Time = inf. Pacing = tiempo real.
+coder.extrinsic('leer_comando_voz', 'RoboDK_escena_UR15');
+coder.extrinsic('addpath', 'fileparts', 'get_param');
+
+metodo = 1;
+
+persistent ocupado t0 fruta modo
+if isempty(ocupado)
+    ocupado = 0;  t0 = 0;  fruta = 1;  modo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+    RoboDK_escena_UR15(-1, 1);    % frutas a su lugar, pinza abierta, comando pendiente borrado
+end
+
+% Geometría [m] (base del robot al nivel de la mesa; posiciones de la BRIDA)
+P0  = [0.6525, -0.1824, 0.7227];  % HOME = CD de [0 -90 -90 -90 90 180]° (condición inicial del integrador)
+xO  = [0.70, 0.85, 1.00, 0.68];   % posición de cada objeto en el escritorio
+yO  = [-0.06, -0.06, -0.06, 0.12];  %   (plátano, manzana, naranja, botella)
+cF  = [0.024, 0.038, 0.037, 0.255]; % altura del punto de agarre (la botella se toma del cuello)
+Lg  = 0.130;                      % brida -> centro de agarre de la pinza
+zA  = 0.40;                       % altura de aproximación
+zAV = 0.75;                       % altura de aproximación para la botella (es alta)
+xM  = 0.75;  yM = 0.357;          % mano de la persona
+zP  = 0.299;                      % superficie de la palma
+xB  = 0.10;  yB = 0.75;  zB = 0.0;    % sobre el bote de basura (lado libre, sin cruzar el escritorio)
+Rs  = 0.08;  nv = 1.5;            % espiral del borracho: radio inicial [m] y vueltas
+Tent = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 1.2];       % entrega: 6.7 s
+Tbas = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 2.4];       % basura:  7.9 s
+Tv   = [2.4 1.2 0.3 1.2 3.0 3.0 1.2 0.3 1.2 2.4];     % vodka:  16.2 s (lento, con espiral)
+
+% 1) Esperando en HOME: revisa si llegó un comando de voz
+if ocupado == 0
+    cmd = 0;
+    cmd = leer_comando_voz();
+    if cmd >= 1 && cmd <= 3
+        modo = 1;  fruta = cmd;  t0 = t;  ocupado = 1;
+    elseif cmd == 4
+        fm = 0;
+        fm = RoboDK_escena_UR15(0, fruta);       % ¿qué tiene el humano en la mano? (1-3 fruta, 4 botella)
+        if fm >= 1 && fm <= 4
+            modo = 2;  fruta = fm;  t0 = t;  ocupado = 1;
+        end
+    elseif cmd == 5
+        modo = 3;  fruta = 4;  t0 = t;  ocupado = 1;     % objeto 4 = botella
+    end
+end
+
+xd = P0(1);  yd = P0(2);  zd = P0(3);
+estado = 0;
+
+% 2) Ejecuta el ciclo del modo activo
+%    tipo de tramo: 0 recto | 1 tambaleándose | 2 espiral que se cierra sobre el punto final
+if ocupado == 1
+    tau = t - t0;
+    zH  = zP + cF(fruta) + Lg;                    % brida sobre la palma
+    if modo == 3
+        % ---- Vodka: lleva la botella a la mano, tambaleándose y con una espiral al final ----
+        xV = xO(4);  yV = yO(4);  zG = cF(4) + Lg;
+        W = [P0;
+             xV yV zAV;   xV yV zG;   xV yV zG;           % baja y agarra la botella
+             xV yV zAV;   xM yM-Rs zH+0.20;               % se la lleva tambaleándose
+             xM yM zH+0.12;                               % espiral sobre la mano
+             xM yM zH;    xM yM zH;   xM yM zH+0.12;      % la deja y sube
+             P0];
+        tipo = [1 0 0 0 1 2 0 0 0 1];
+        [xd, yd, zd, fin] = recorre(tau, W, Tv, tipo, metodo, nv);
+        estado = fase(tau, Tv, 7, 1, 3);           % agarra al final del tramo 2, suelta al final del 7
+    else
+        if modo == 1
+            % ---- Entrega: de la mesa a la mano ----
+            x = xO(fruta);  y = yO(fruta);  zG = cF(fruta) + Lg;
+            W = [P0;
+                 x y zA;   x y zG;   x y zG;                   % baja y agarra
+                 x y zA;   xM yM zH+0.12;  xM yM zH;           % lleva a la mano
+                 xM yM zH;    xM yM zH+0.12;                   % entrega y sube
+                 P0];
+            T = Tent;  e1 = 1;  e3 = 3;
+        else
+            % ---- Basura: de la mano al bote ----
+            W = [P0;
+                 xM yM zH+0.12;  xM yM zH;  xM yM zH;          % toma de la mano
+                 xM yM zH+0.12;  xB yB zA;  xB yB zB;          % lleva al bote
+                 xB yB zB;       xB yB zA;                     % suelta y sube
+                 P0];
+            T = Tbas;  e1 = 5;  e3 = 4;
+        end
+        [xd, yd, zd, fin] = recorre(tau, W, T, zeros(1, 9), metodo, nv);
+        estado = fase(tau, T, 6, e1, e3);          % agarra al final del tramo 2, suelta al final del 6
+    end
+    if fin
+        ocupado = 0;
+    end
+end
+
+RoboDK_escena_UR15(estado, fruta);
+end
+
+%% ---------- Funciones locales ----------
+function [x, y, z, fin] = recorre(tau, W, T, tipo, metodo, nv)
+% Posición deseada en el instante tau recorriendo los waypoints W con los tiempos T
+x = W(end,1);  y = W(end,2);  z = W(end,3);
+fin = tau >= sum(T);
+t1 = 0;
+for k = 1:numel(T)
+    if tau < t1 + T(k)
+        s = escala_tiempo(tau - t1, T(k), metodo);
+        P = W(k,:) + (W(k+1,:) - W(k,:))*s;
+        if tipo(k) == 1                                    % tambaleo (cero al llegar y al salir)
+            e = sin(pi*(tau - t1)/T(k))^2;
+            d = [sin(1.3*tau) + 0.5*sin(3.1*tau + 1), ...
+                 sin(0.9*tau + 0.5) + 0.6*sin(2.3*tau), ...
+                 0.5*sin(1.7*tau + 2) + 0.3*sin(3.7*tau)];
+            P = P + 0.07*e*d;
+        elseif tipo(k) == 2                                % espiral que se cierra sobre W(k+1)
+            r0 = sqrt((W(k,1) - W(k+1,1))^2 + (W(k,2) - W(k+1,2))^2);
+            r  = r0*(1 - s);
+            ph = atan2(W(k,2) - W(k+1,2), W(k,1) - W(k+1,1)) + 2*pi*nv*s;
+            P(1) = W(k+1,1) + r*cos(ph);
+            P(2) = W(k+1,2) + r*sin(ph);
+        end
+        x = P(1);  y = P(2);  z = P(3);
+        return
+    end
+    t1 = t1 + T(k);
+end
+end
+
+function e = fase(tau, T, kS, e1, e3)
+% Estado de la pinza: e1 hasta agarrar (fin del tramo 2), 2 con el objeto, e3 al soltar (fin del tramo kS)
+tS = 0;
+for k = 1:kS
+    tS = tS + T(k);
+end
+if tau < T(1) + T(2)
+    e = e1;
+elseif tau < tS
+    e = 2;
+else
+    e = e3;
+end
+end
+
+function s = escala_tiempo(t, T, metodo)
+% Avance normalizado s de 0 a 1 en el tiempo T
+if metodo == 1
+    % Polinomio quíntico con s(0)=0, s(T)=1 y velocidad/aceleración cero en ambos extremos
+    c = coef_quintico(0, 1, 0, 0, 0, 0, T);
+    s = c(1) + c(2)*t + c(3)*t^2 + c(4)*t^3 + c(5)*t^4 + c(6)*t^5;
+else
+    % Perfil trapezoidal (LSPB): rampas de 25% de T
+    tb = 0.25*T;  vmax = 1/(T - tb);  acc = vmax/tb;
+    if t < tb
+        s = 0.5*acc*t^2;
+    elseif t < T - tb
+        s = 0.5*acc*tb^2 + vmax*(t - tb);
+    else
+        s = 1 - 0.5*acc*(T - t)^2;
+    end
+end
+end
+
+function c = coef_quintico(q0, qf, v0, vf, a0, af, T)
+% Coeficientes c0..c5 del polinomio quíntico a partir de las 6 condiciones de frontera
+M = [1  0   0     0       0        0;
+     0  1   0     0       0        0;
+     0  0   2     0       0        0;
+     1  T   T^2   T^3     T^4      T^5;
+     0  1   2*T   3*T^2   4*T^3    5*T^4;
+     0  0   2     6*T     12*T^2   20*T^3];
+c = M \ [q0; v0; a0; qf; vf; af];
+end
+```
+
+</details>
+
+---
+
+## 3) Bloque «Control Cinemático Posición UR15»
+
+Implementa la ley de control con el jacobiano aumentado. Las filas $$J_p$$ son las derivadas parciales de la cinemática directa del UR15 (ver [Cinemática y control]({{ '/03-cinematica-control/' | relative_url }})); las filas $$J_o$$ mantienen la pinza hacia abajo con la muñeca del lado del robot.
+
+```matlab
+%% Orientación: herramienta hacia abajo (q2+q3+q4 = -270°, q5 = 90°, q6 = 180°)
+Jo = [0 1 1 1 0 0;
+      0 0 0 0 1 0;
+      0 0 0 0 0 1];
+sigma  = Jo*q(:);
+sigmad = [-3*pi/2; pi/2; pi];   % pinza hacia abajo, muñeca hacia el lado del robot (no choca con la persona)
+Ko = 1;                                  %ganancia de orientación
+
+%Jacobiano aumentado (posición + orientación)
+Ja = [J; Jo];
+Ja_inv = pinv(Ja);
+
+%Posiciones y velocidades deseadas
+Xd=[xd,yd,zd]'; %posiciones cartesianas deseadas
+dXd=[dxd,dyd,dzd]'; %velocidades cartesianas deseadas
+
+%Ganancias
+K=[Kx   0   0;
+   0   Ky   0;
+   0    0   Kz]; %Matriz de Ganancias
+
+dq=Ja_inv*[dXd-K*(X-Xd); -Ko*(sigma-sigmad)]; %Modelo cinematico del Robot
+end
+```
+
+<details markdown="1">
+<summary><strong>Código completo del bloque</strong> (<code>codigo_bloque_control.txt</code>)</summary>
+
+```matlab
+function dq=robot(t,q,xd,yd,zd,dxd,dyd,dzd,Kx,Ky,Kz, xrobot, yrobot, zrobot)
+dq=zeros(6,1);
+
+th1=q(1);  
+th2=q(2);
+th3=q(3);
+th4=q(4);
+th5=q(5);
+th6=q(6);
+
+
+%% Constantes DH UR15 [m] (Universal Robots)
+d1 = 0.2186;  a2 = -0.6475;  a3 = -0.5164;
+d4 = 0.1824;  d5 = 0.1361;   d6 = 0.1434;
+
+%AQUÍ VAN TUS ECUACIONES x y z
+
+X=[xrobot;yrobot;zrobot];
+
+%derivadas parciales de x
+% AQUÍ CONSTRUYES LA PRIMERA FILA DEL JACOBIANO 
+
+%derivadas parciales de y
+% AQUÍ CONSTRUYES LA SEGUNDA FILA DEL JACOBIANO 
+
+%derivadas parciales de z
+% AQUÍ CONSTRUYES LA TERCER FILA DEL JACOBIANO 
+
+
+J = zeros(3,6);
+J(1,1) = -a2*sin(th1)*cos(th2) - a3*sin(th1)*cos(th2 + th3) + d4*cos(th1) - d5*sin(th1)*sin(th2 + th3 + th4) + d6*sin(th1)*sin(th5)*cos(th2 + th3 + th4) + d6*cos(th1)*cos(th5);
+J(1,2) = (-a2*sin(th2) - a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,3) = (-a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,4) = (d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,5) = -d6*(sin(th1)*sin(th5) + cos(th1)*cos(th5)*cos(th2 + th3 + th4));
+J(2,1) = a2*cos(th1)*cos(th2) + a3*cos(th1)*cos(th2 + th3) + d4*sin(th1) + d5*sin(th2 + th3 + th4)*cos(th1) + d6*sin(th1)*cos(th5) - d6*sin(th5)*cos(th1)*cos(th2 + th3 + th4);
+J(2,2) = (-a2*sin(th2) - a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,3) = (-a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,4) = (d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,5) = d6*(-sin(th1)*cos(th5)*cos(th2 + th3 + th4) + sin(th5)*cos(th1));
+J(3,2) = a2*cos(th2) + a3*cos(th2 + th3) + d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,3) = a3*cos(th2 + th3) + d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,4) = d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,5) = -d6*sin(th2 + th3 + th4)*cos(th5);
+
+%% Orientación: herramienta hacia abajo (q2+q3+q4 = -270°, q5 = 90°, q6 = 180°)
+Jo = [0 1 1 1 0 0;
+      0 0 0 0 1 0;
+      0 0 0 0 0 1];
+sigma  = Jo*q(:);
+sigmad = [-3*pi/2; pi/2; pi];   % pinza hacia abajo, muñeca hacia el lado del robot (no choca con la persona)
+Ko = 1;                                  %ganancia de orientación
+
+%Jacobiano aumentado (posición + orientación)
+Ja = [J; Jo];
+Ja_inv = pinv(Ja);
+
+%Posiciones y velocidades deseadas
+Xd=[xd,yd,zd]'; %posiciones cartesianas deseadas
+dXd=[dxd,dyd,dzd]'; %velocidades cartesianas deseadas
+
+%Ganancias
+K=[Kx   0   0;
+   0   Ky   0;
+   0    0   Kz]; %Matriz de Ganancias
+
+dq=Ja_inv*[dXd-K*(X-Xd); -Ko*(sigma-sigmad)]; %Modelo cinematico del Robot
+end
+```
+
+</details>
+
+---
+
+## 4) Bloque «Mover robot RoboDK UR15»
+
+Convierte $$q$$ a grados y lo manda a RoboDK. La función `RoboDK_moveRobot_UR15` usa `setJoints` (instantáneo, no bloquea) en lugar de `MoveJ`, envía como máximo unas 50 veces por segundo y se reconecta sola si RoboDK cerró la conexión.
+
+```matlab
+function q_robot1=Mover_UR15(q)
+r1_th1=q(1);
+r1_th2=q(2);
+r1_th3=q(3);
+r1_th4=q(4);
+r1_th5=q(5);
+r1_th6=q(6);
+r1_q1=rad2deg(r1_th1);
+r1_q2=rad2deg(r1_th2);
+r1_q3=rad2deg(r1_th3);
+r1_q4=rad2deg(r1_th4);
+r1_q5=rad2deg(r1_th5);
+r1_q6=rad2deg(r1_th6);
+joints_r1=[r1_q1,r1_q2,r1_q3,r1_q4,r1_q5,r1_q6];
+coder.extrinsic('RoboDK_moveRobot_UR15', 'addpath', 'fileparts', 'get_param');
+persistent listo
+if isempty(listo)
+    listo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+end
+RoboDK_moveRobot_UR15(joints_r1)
+q_robot1=joints_r1;
+```
+
+```matlab
+function RoboDK_moveRobot_UR15(q)
+% Manda las articulaciones q [grados] a RoboDK sin esperar a que termine el movimiento.
+%  - Simulación: setJoints (instantáneo). Simulink marca el ritmo en tiempo real (pacing).
+%  - Envía como máximo ~50 veces por segundo para no saturar la conexión.
+%  - Robot real (setRunMode(6)): cambia setJoints por MoveJ.
+
+persistent t_ult
+if any(~isfinite(q))
+    error('q no es finito (NaN/Inf): revisa el control / Jacobiano. q = %s', mat2str(q, 4));
+end
+if isempty(t_ult)
+    t_ult = tic;
+elseif toc(t_ult) < 0.02
+    return
+end
+t_ult = tic;
+
+for intento = 1:2
+    try
+        robot = RoboDK_getRobot_UR15(intento > 1);   % 2o intento: reconecta
+        robot.setJoints(q);
+        return
+    catch err
+        if intento == 2, rethrow(err); end
+        warning('RoboDK: se perdió la conexión (%s). Reconectando...', err.message);
+    end
+end
+```
+
+---
+
+## 5) La escena: `RoboDK_escena_UR15.m`
+
+Simulink solo calcula **cuándo** agarrar y soltar; esta función hace que se vea en RoboDK. Es una máquina de estados que actúa solo cuando el estado cambia:
+
+| Estado | Acción en RoboDK |
+|:--:|:--|
+| −1 | Reinicio: objetos a su lugar, pinza abierta, comando pendiente descartado |
+| 0 | Consulta: devuelve qué objeto tiene la persona en la mano |
+| 1 | Inicia una entrega: la persona deja a un lado lo que tenía, se repone la fruta pedida, abre la pinza |
+| 2 | Agarra: cierra los dedos a la medida del objeto y lo cuelga de la pinza, centrado entre los dedos |
+| 3 | Suelta en la mano: el objeto queda apoyado en la palma |
+| 4 | Suelta en el bote: el objeto cae al fondo |
+| 5 | Inicia un ciclo de basura: abre la pinza |
+
+```matlab
+    case 2                                             % agarra (de la mesa o de la mano)
+        mover_dedos(RDK, apert(fruta));
+        f = RDK.Item(nombres{fruta});
+        f.setParentStatic(pinza);                      % se cuelga de la pinza conservando su giro
+        T = f.Pose();                                  % pose respecto a la brida
+        T(1:3,4) = [0; 0; Lg + alto(fruta)];           % centrado entre los dedos, sin importar el retraso
+        f.setPose(T);
+```
+
+<details markdown="1">
+<summary><strong>Código completo</strong> (<code>RoboDK_escena_UR15.m</code>)</summary>
+
+```matlab
+function fm = RoboDK_escena_UR15(estado, fruta)
+% Controla la escena en RoboDK: pinza (dedos), frutas, botella, entrega en la mano y bote de basura.
+% Se puede llamar en cada paso: solo actúa cuando cambia 'estado'.
+%   estado: -1 reinicia la escena  | 0 en espera (consulta)
+%            1 inicia entrega (reabastece la fruta, abre pinza)
+%            2 agarra la fruta      | 3 la deja en la mano del humano
+%            4 la tira al bote (fruta o botella) | 5 inicia ciclo de basura (abre pinza)
+%   fruta : objeto -> 1 plátano | 2 manzana | 3 naranja | 4 botella de vodka
+%   fm    : objeto que el humano tiene en la mano (0 = ninguno)
+
+persistent prev en_mano ubic
+if isempty(prev), prev = 0; en_mano = 0; ubic = [0 0 0 0]; end
+fm = en_mano;
+if estado == prev && estado ~= -1, return; end
+prev = estado;
+if estado == 0, return; end
+
+% ---- Datos de la escena [mm, respecto a 'UR15 Base'] ----
+nombres = {'Platano', 'Manzana', 'Naranja', 'Vodka'};
+mesa    = [700 -60; 850 -60; 1000 -60; 680 120];  % posición (x, y) de cada objeto en el escritorio
+apert   = [22, 40, 37, 14];               % media apertura de la pinza al cerrar sobre cada objeto
+alto    = [24, 38, 37, 255];              % altura del punto de agarre de cada objeto (= cF del Simulink)
+Lg      = 130;                            % brida -> centro de agarre de la pinza
+ABIERTA = 55;                             % media apertura con la pinza abierta
+mano    = transl(750, 357, 299);          % objeto apoyado en la palma de la persona
+lado    = [1050 300; 1150 200; 1050 100; 1150 0];   % donde la persona deja el objeto anterior
+bote    = [70 720; 130 780; 140 710; 60 790];         % dónde cae cada objeto dentro del bote
+
+robot = RoboDK_getRobot_UR15();
+RDK   = robot.link;
+base  = RDK.Item('UR15 Base');
+pinza = RDK.Item('Pinza', RDK.ITEM_TYPE_TOOL);
+
+switch estado
+    case -1                                            % reinicio completo
+        for i = 1:4
+            f = RDK.Item(nombres{i});
+            if f.Valid()
+                f.setParentStatic(base);
+                f.setPose(transl(mesa(i,1), mesa(i,2), 0));
+            end
+        end
+        mover_dedos(RDK, ABIERTA);
+        en_mano = 0;  ubic = [0 0 0 0];  prev = 0;
+        leer_comando_voz(true);                        % descarta comandos viejos
+
+    case 1                                             % empieza una entrega
+        if en_mano > 0 && en_mano ~= fruta             % el humano deja la fruta anterior en la mesa
+            f = RDK.Item(nombres{en_mano});
+            f.setPose(transl(lado(en_mano,1), lado(en_mano,2), 0));
+            ubic(en_mano) = 2;  en_mano = 0;
+        end
+        if ubic(fruta) ~= 0                            % reabastece la fruta pedida
+            f = RDK.Item(nombres{fruta});
+            f.setPose(transl(mesa(fruta,1), mesa(fruta,2), 0));
+            ubic(fruta) = 0;
+            if en_mano == fruta, en_mano = 0; end
+        end
+        mover_dedos(RDK, ABIERTA);
+
+    case 5                                             % empieza el ciclo de basura
+        mover_dedos(RDK, ABIERTA);
+
+    case 2                                             % agarra (de la mesa o de la mano)
+        mover_dedos(RDK, apert(fruta));
+        f = RDK.Item(nombres{fruta});
+        f.setParentStatic(pinza);                      % se cuelga de la pinza conservando su giro
+        T = f.Pose();                                  % pose respecto a la brida
+        T(1:3,4) = [0; 0; Lg + alto(fruta)];           % centrado entre los dedos, sin importar el retraso
+        f.setPose(T);
+        if en_mano == fruta, en_mano = 0; end
+
+    case 3                                             % entrega en la mano
+        f = RDK.Item(nombres{fruta});
+        f.setParentStatic(base);
+        f.setPose(mano);                               % queda apoyada en la palma
+        mover_dedos(RDK, ABIERTA);
+        en_mano = fruta;  ubic(fruta) = 1;
+
+    case 4                                             % la tira al bote
+        f = RDK.Item(nombres{fruta});
+        f.setParentStatic(base);
+        f.setPose(transl(bote(fruta,1), bote(fruta,2), -720) * rotz(0.7*fruta));   % cae al fondo
+        mover_dedos(RDK, ABIERTA);
+        ubic(fruta) = 3;
+end
+fm = en_mano;
+end
+
+function mover_dedos(RDK, g)
+% Coloca los dedos a +-g mm del centro (marco de la brida, se abren en y)
+d1 = RDK.Item('Dedo +y');
+d2 = RDK.Item('Dedo -y');
+if d1.Valid(), d1.setPose(transl(0,  g + 6, 0)); end
+if d2.Valid(), d2.setPose(transl(0, -(g + 6), 0) * rotz(pi)); end
+end
+```
+
+</details>

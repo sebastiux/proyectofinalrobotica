@@ -1,0 +1,68 @@
+function dq=robot(t,q,xd,yd,zd,dxd,dyd,dzd,Kx,Ky,Kz, xrobot, yrobot, zrobot)
+dq=zeros(6,1);
+
+th1=q(1);  
+th2=q(2);
+th3=q(3);
+th4=q(4);
+th5=q(5);
+th6=q(6);
+
+
+%% Constantes DH UR15 [m] (Universal Robots)
+d1 = 0.2186;  a2 = -0.6475;  a3 = -0.5164;
+d4 = 0.1824;  d5 = 0.1361;   d6 = 0.1434;
+
+%AQUÍ VAN TUS ECUACIONES x y z
+
+X=[xrobot;yrobot;zrobot];
+
+%derivadas parciales de x
+% AQUÍ CONSTRUYES LA PRIMERA FILA DEL JACOBIANO 
+
+%derivadas parciales de y
+% AQUÍ CONSTRUYES LA SEGUNDA FILA DEL JACOBIANO 
+
+%derivadas parciales de z
+% AQUÍ CONSTRUYES LA TERCER FILA DEL JACOBIANO 
+
+
+J = zeros(3,6);
+J(1,1) = -a2*sin(th1)*cos(th2) - a3*sin(th1)*cos(th2 + th3) + d4*cos(th1) - d5*sin(th1)*sin(th2 + th3 + th4) + d6*sin(th1)*sin(th5)*cos(th2 + th3 + th4) + d6*cos(th1)*cos(th5);
+J(1,2) = (-a2*sin(th2) - a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,3) = (-a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,4) = (d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*cos(th1);
+J(1,5) = -d6*(sin(th1)*sin(th5) + cos(th1)*cos(th5)*cos(th2 + th3 + th4));
+J(2,1) = a2*cos(th1)*cos(th2) + a3*cos(th1)*cos(th2 + th3) + d4*sin(th1) + d5*sin(th2 + th3 + th4)*cos(th1) + d6*sin(th1)*cos(th5) - d6*sin(th5)*cos(th1)*cos(th2 + th3 + th4);
+J(2,2) = (-a2*sin(th2) - a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,3) = (-a3*sin(th2 + th3) + d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,4) = (d5*cos(th2 + th3 + th4) + d6*sin(th5)*sin(th2 + th3 + th4))*sin(th1);
+J(2,5) = d6*(-sin(th1)*cos(th5)*cos(th2 + th3 + th4) + sin(th5)*cos(th1));
+J(3,2) = a2*cos(th2) + a3*cos(th2 + th3) + d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,3) = a3*cos(th2 + th3) + d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,4) = d5*sin(th2 + th3 + th4) - d6*sin(th5)*cos(th2 + th3 + th4);
+J(3,5) = -d6*sin(th2 + th3 + th4)*cos(th5);
+
+%% Orientación: herramienta hacia abajo (q2+q3+q4 = -270°, q5 = 90°, q6 = 180°)
+Jo = [0 1 1 1 0 0;
+      0 0 0 0 1 0;
+      0 0 0 0 0 1];
+sigma  = Jo*q(:);
+sigmad = [-3*pi/2; pi/2; pi];   % pinza hacia abajo, muñeca hacia el lado del robot (no choca con la persona)
+Ko = 1;                                  %ganancia de orientación
+
+%Jacobiano aumentado (posición + orientación)
+Ja = [J; Jo];
+Ja_inv = pinv(Ja);
+
+%Posiciones y velocidades deseadas
+Xd=[xd,yd,zd]'; %posiciones cartesianas deseadas
+dXd=[dxd,dyd,dzd]'; %velocidades cartesianas deseadas
+
+%Ganancias
+K=[Kx   0   0;
+   0   Ky   0;
+   0    0   Kz]; %Matriz de Ganancias
+
+dq=Ja_inv*[dXd-K*(X-Xd); -Ko*(sigma-sigmad)]; %Modelo cinematico del Robot
+end

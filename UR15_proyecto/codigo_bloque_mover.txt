@@ -1,0 +1,22 @@
+function q_robot1=Mover_UR15(q)
+r1_th1=q(1);
+r1_th2=q(2);
+r1_th3=q(3);
+r1_th4=q(4);
+r1_th5=q(5);
+r1_th6=q(6);
+r1_q1=rad2deg(r1_th1);
+r1_q2=rad2deg(r1_th2);
+r1_q3=rad2deg(r1_th3);
+r1_q4=rad2deg(r1_th4);
+r1_q5=rad2deg(r1_th5);
+r1_q6=rad2deg(r1_th6);
+joints_r1=[r1_q1,r1_q2,r1_q3,r1_q4,r1_q5,r1_q6];
+coder.extrinsic('RoboDK_moveRobot_UR15', 'addpath', 'fileparts', 'get_param');
+persistent listo
+if isempty(listo)
+    listo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+end
+RoboDK_moveRobot_UR15(joints_r1)
+q_robot1=joints_r1;

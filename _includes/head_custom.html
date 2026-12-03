@@ -1,0 +1,30 @@
+<link rel="stylesheet" href="{{ '/assets/css/custom.css' | relative_url }}">
+<link rel="icon" href="{{ '/assets/img/favicon.ico' | relative_url }}" sizes="any">
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const titleLink = document.querySelector('.site-title');
+    if (!titleLink || titleLink.querySelector('img')) return;
+    const img = document.createElement('img');
+    img.src = "{{ '/assets/img/logotipo.png' | relative_url }}";
+    img.alt = "Logo";
+    img.className = "site-logo";
+    titleLink.prepend(img);
+  });
+</script>
+{% if page.stl_viewer %}
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+</script>
+<script type="module" src="{{ '/assets/js/stl-viewer.js' | relative_url }}"></script>
+{% endif %}
+{% if page.math %}
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+{% endif %}
