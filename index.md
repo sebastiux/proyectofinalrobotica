@@ -43,6 +43,13 @@ Todas las trayectorias se verificaron en simulación contra las mallas geométri
 
 **Figura 1.** Estación simulada: manipulador UR15 con pinza sobre pedestal, superficie de trabajo con los objetos manipulables (plátano, manzana, naranja y botella) y operador humano con la mano en posición de recepción.
 
+<video controls preload="metadata" playsinline poster="{{ '/assets/video/demo-ur15-hri-poster.jpg' | relative_url }}" style="display:block;margin:0 auto;max-width:360px;width:100%;border-radius:8px;">
+  <source src="{{ '/assets/video/demo-ur15-hri.mp4' | relative_url }}" type="video/mp4">
+  Tu navegador no reproduce video HTML5. <a href="{{ '/assets/video/demo-ur15-hri.mp4' | relative_url }}">Descargar el video</a>.
+</video>
+
+**Video 1.** Ejecución del sistema en RoboDK (46 s): el manipulador atiende los comandos de voz, entrega los objetos en la mano del operador y deposita en el contenedor el objeto retirado.
+
 ---
 
 ## 1. Introducción

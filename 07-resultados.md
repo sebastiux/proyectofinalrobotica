@@ -54,6 +54,13 @@ math: true
 
 **Figura 1.** Estación final en RoboDK.
 
+<video controls preload="metadata" playsinline poster="{{ '/assets/video/demo-ur15-hri-poster.jpg' | relative_url }}" style="display:block;margin:0 auto;max-width:360px;width:100%;border-radius:8px;">
+  <source src="{{ '/assets/video/demo-ur15-hri.mp4' | relative_url }}" type="video/mp4">
+  Tu navegador no reproduce video HTML5. <a href="{{ '/assets/video/demo-ur15-hri.mp4' | relative_url }}">Descargar el video</a>.
+</video>
+
+**Video 1.** Demostración del sistema en ejecución (46 s), grabada durante una prueba en RoboDK.
+
 ## 3. Incidencias de integración
 
 Además de las iteraciones de diseño de trayectorias ([sección 4 de Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}#4-iteración-guiada-por-pruebas-en-robodk)), se registraron las siguientes incidencias de integración de software.
