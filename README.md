@@ -1,6 +1,6 @@
 # UR15 · Interacción humano-robot por voz (RoboDK + MATLAB/Simulink + Python)
 
-Proyecto final de Robótica (Universidad Iberoamericana, Otoño 2026). Un UR15 simulado en RoboDK atiende comandos de voz en ruso: entrega frutas en la mano de una persona, recoge lo que tiene en la mano y lo tira al bote, y lleva una botella de vodka en modo "robot borracho".
+Proyecto final de **Control Avanzado y Robótica** (Universidad Iberoamericana, Otoño 2026) · Autor: **Carlos Ortega**. Un UR15 simulado en RoboDK atiende comandos de voz en ruso: entrega frutas en la mano de una persona, recoge lo que tiene en la mano y lo tira al bote, y lleva una botella de vodka en modo "robot borracho".
 
 **Documentación:** https://sebastiux.github.io/proyectofinalrobotica/
 

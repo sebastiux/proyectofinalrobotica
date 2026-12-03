@@ -6,8 +6,8 @@ nav_order: 1
 
 # UR15 que obedece por voz: interacción humano-robot en RoboDK
 
-**Proyecto final de Robótica · Universidad Iberoamericana Ciudad de México · Otoño 2026**  
-**Autor:** Carlos Sebastián Ortega
+**Materia:** Control Avanzado y Robótica · Universidad Iberoamericana Ciudad de México · Otoño 2026  
+**Autor:** Carlos Ortega
 
 Contenido:
 - [1. Proyecto](#descripción-del-proyecto) (esta página): objetivo, requisitos y arquitectura

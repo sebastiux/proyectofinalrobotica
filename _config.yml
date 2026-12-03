@@ -1,5 +1,5 @@
 title: UR15 · HRI por voz
-description: Documentación del proyecto final de Robótica — UR15 en RoboDK controlado desde MATLAB/Simulink con comandos de voz en ruso (interacción humano-robot)
+description: Documentación del proyecto final de Control Avanzado y Robótica (Carlos Ortega) — UR15 en RoboDK controlado desde MATLAB/Simulink con comandos de voz en ruso (interacción humano-robot)
 
 # GitHub Pages: modo recomendado
 remote_theme: just-the-docs/just-the-docs
@@ -15,7 +15,7 @@ baseurl: "/proyectofinalrobotica"
 just_the_docs:
   custom_css:
     - "assets/css/custom.css"
-  footer_content: ""
+  footer_content: "Carlos Ortega · Control Avanzado y Robótica · Universidad Iberoamericana, Otoño 2026"
 
 # Diagramas Mermaid (bloques ```mermaid en Markdown)
 mermaid:
