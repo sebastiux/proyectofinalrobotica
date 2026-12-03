@@ -1,0 +1,54 @@
+function [x,y,z]=cin_dir(q)
+
+th1=q(1);  % Rotaciones en el eje Y
+th2=q(2);
+th3=q(3);
+th4=q(4);
+th5=q(5);
+th6=q(6);
+
+%% Constantes DH del UR15 (a,d,alpha) [m] - Universal Robots
+a1 = 0;        d1 = 0.2186;  alpha1 = pi/2;  %eslabón 1
+a2 = -0.6475;  d2 = 0;       alpha2 = 0;     %eslabón 2
+a3 = -0.5164;  d3 = 0;       alpha3 = 0;     %eslabón 3
+a4 = 0;        d4 = 0.1824;  alpha4 = pi/2;  %eslabón 4
+a5 = 0;        d5 = 0.1361;  alpha5 = -pi/2; %eslabón 5
+a6 = 0;        d6 = 0.1434;  alpha6 = 0;     %eslabón 6
+
+%AQUÍ CONSTRUYES TUS ECUACIONES Y CÁLCULO DE CIN DIR.
+
+%% Comienzo CD usando método DH
+T01= [cos(th1), -sin(th1)*cos(alpha1),  sin(th1)*sin(alpha1), a1*cos(th1);
+      sin(th1),  cos(th1)*cos(alpha1), -cos(th1)*sin(alpha1), a1*sin(th1);
+            0,                sin(alpha1),              cos(alpha1),        d1;
+            0,                    0,                        0,               1        ];
+
+T12= [cos(th2), -sin(th2)*cos(alpha2),  sin(th2)*sin(alpha2), a2*cos(th2);
+      sin(th2),  cos(th2)*cos(alpha2), -cos(th2)*sin(alpha2), a2*sin(th2);
+            0,                sin(alpha2),              cos(alpha2),        d2;
+            0,                    0,                        0,               1        ];
+
+T23= [cos(th3), -sin(th3)*cos(alpha3),  sin(th3)*sin(alpha3), a3*cos(th3);
+      sin(th3),  cos(th3)*cos(alpha3), -cos(th3)*sin(alpha3), a3*sin(th3);
+            0,                sin(alpha3),              cos(alpha3),        d3;
+            0,                    0,                        0,               1        ];
+
+T34 = [cos(th4), -sin(th4)*cos(alpha4),  sin(th4)*sin(alpha4), a4*cos(th4);
+      sin(th4),  cos(th4)*cos(alpha4), -cos(th4)*sin(alpha4), a4*sin(th4);
+            0,                sin(alpha4),              cos(alpha4),        d4;
+            0,                    0,                        0,               1        ];
+
+T45 = [cos(th5), -sin(th5)*cos(alpha5),  sin(th5)*sin(alpha5), a5*cos(th5);
+      sin(th5),  cos(th5)*cos(alpha5), -cos(th5)*sin(alpha5), a5*sin(th5);
+            0,                sin(alpha5),              cos(alpha5),        d5;
+            0,                    0,                        0,               1        ];
+
+T56 = [cos(th6), -sin(th6)*cos(alpha6),  sin(th6)*sin(alpha6), a6*cos(th6);
+      sin(th6),  cos(th6)*cos(alpha6), -cos(th6)*sin(alpha6), a6*sin(th6);
+            0,                sin(alpha6),              cos(alpha6),        d6;
+            0,                    0,                        0,               1        ];
+CD_UR15 = T01 * T12 * T23 * T34 * T45 * T56;
+
+x = CD_UR15(1,4);
+y = CD_UR15(2,4);
+z = CD_UR15(3,4);
