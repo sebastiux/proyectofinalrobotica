@@ -61,7 +61,7 @@ En este trabajo se integra una cadena completa, desde la palabra hablada hasta e
 |:--|:--|:--|
 | Cinemática directa | Convención de Denavit–Hartenberg estándar con los parámetros del UR15 (`cd_UR15.m` y bloque de Simulink) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
 | Control cinemático a un punto en el espacio | Ley de control en velocidad con pseudoinversa del jacobiano aumentado y prealimentación | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}), [Simulink]({{ '/05-simulink/' | relative_url }}) |
-| Cinemática inversa geométrica con al menos dos orientaciones | Solución analítica `ci_UR15.m` evaluada con **R1** (eje de aproximación vertical) y **R2** (inclinado 45°) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
+| Cinemática inversa geométrica con al menos dos orientaciones | Solución analítica `ci_UR15.m` evaluada con **R1** (eje de aproximación vertical) y **R2** (inclinado 45°); verificada en línea en Simulink con el bloque *Cinemática inversa UR15* | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
 | Planeación de trayectorias con al menos dos métodos (quíntico obligatorio) | Escalamiento temporal **quíntico** y **trapezoidal LSPB**, seleccionables | [Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}) |
 | Escenario de interacción humano-robot | Comandos de voz, entrega y retirada en la mano del operador, verificación de holguras | [HRI]({{ '/01-interaccion-humano-robot/' | relative_url }}) |
 

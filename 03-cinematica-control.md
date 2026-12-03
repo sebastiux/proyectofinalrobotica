@@ -12,7 +12,7 @@ Esta sección presenta el modelo matemático que comparten el modelo de Simulink
 - la cinemática directa;
 - el jacobiano aumentado;
 - la ley de control cinemático;
-- la solución geométrica de la cinemática inversa con dos orientaciones.
+- la cinemática inversa: método geométrico en forma cerrada con dos orientaciones y método diferencial.
 
 La implementación se encuentra en [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto).
 
@@ -100,30 +100,199 @@ La restricción de orientación admite dos soluciones geométricamente distintas
 
 Ambas ramas producen la **misma matriz de orientación** de la brida en los puntos de sujeción. Se verificó que los ejes de la herramienta coinciden, por lo que la geometría de agarre no se altera. El análisis se presenta en [Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}#4-iteración-guiada-por-pruebas-en-robodk).
 
-## 5. Cinemática inversa geométrica
+## 5. Cinemática inversa
 
-`ci_UR15(R, p, q_prev)` obtiene la solución en forma cerrada a partir de la pose deseada $$(R,p)$$:
+La cinemática inversa (CI) resuelve el problema opuesto a la cinemática directa: **dada una pose deseada de la brida $$(R,p)$$, encontrar los ángulos $$q$$ que la producen**.
 
-1. $$q_1$$ a partir del centro de la muñeca, $$p-d_6\,a$$, y del desplazamiento lateral $$d_4$$.
-2. $$q_5$$ a partir de $$\sin q_5=\sqrt{(-s_1n_x+c_1n_y)^2+(-s_1o_x+c_1o_y)^2}$$ y $$\cos q_5=s_1a_x-c_1a_y$$.
-3. $$q_6$$ a partir de las componentes de $$n$$ y $$o$$ normalizadas por $$\sin q_5$$.
-4. $$q_2+q_3+q_4$$ a partir de la componente vertical de $$a$$.
-5. $$q_2$$ y $$q_3$$ resolviendo el subproblema planar de dos eslabones ($$a_2,a_3$$).
-6. $$q_4=(q_2+q_3+q_4)-(q_2+q_3)$$.
+En el proyecto se emplean dos métodos complementarios:
 
-Los ángulos se normalizan con $$\operatorname{atan2}(\sin,\cos)$$. Cuando se proporciona la solución previa, se selecciona el representante angular más cercano, lo que garantiza continuidad en trayectorias muestreadas. La función detecta puntos fuera del espacio de trabajo y la singularidad de muñeca ($$\sin q_5\approx0$$).
+**Tabla 3.** Métodos de cinemática inversa implementados.
 
-### 5.1 Orientaciones evaluadas
-
-**Tabla 3.** Orientaciones de la herramienta empleadas en la demostración de cinemática inversa.
-
-| | Matriz de rotación | Eje de aproximación $$a$$ | Uso |
+| Método | Tipo | Qué entrega | Dónde se usa |
 |:--|:--|:--|:--|
-| **R1** | $$\begin{bmatrix}0&1&0\\1&0&0\\0&0&-1\end{bmatrix}$$ | $$(0,0,-1)$$: vertical descendente | Sujeción de objetos, retirada y botella |
-| **R2** | $$\begin{bmatrix}-\tfrac{\sqrt2}{2}&0&\tfrac{\sqrt2}{2}\\0&1&0\\-\tfrac{\sqrt2}{2}&0&-\tfrac{\sqrt2}{2}\end{bmatrix}$$ | $$(0.71,0,-0.71)$$: inclinado 45° hacia la mano | Entrega en la palma |
+| **Geométrico en forma cerrada** (`ci_UR15.m`) | Analítico | Los seis ángulos de una pose, en un solo cálculo | Bloque *Cinemática inversa UR15* de Simulink, `entrega_CI_UR15.m` y `ci_dos_orientaciones_UR15.m` |
+| **Diferencial** (control de velocidad resuelto, sección 4) | Numérico, iterativo | La velocidad articular $$\dot q$$ que acerca la brida a la pose; los ángulos se obtienen por integración | Bloque *Control Cinemático* de Simulink (mueve al robot) |
 
-- `ci_dos_orientaciones_UR15.m` resuelve el punto $$p=(0.60,0.10,0.45)$$ con R1 y R2, valida cada solución con la cinemática directa (error ≈ $$10^{-15}$$) y la ejecuta en RoboDK.
-- `entrega_CI_UR15.m` aplica la cinemática inversa en los cinco ciclos de interacción: sujeción con R1 y entrega con R2.
+El método geométrico satisface el requisito de **CI geométrica con al menos dos orientaciones**. El método diferencial es el que ejecuta el movimiento en Simulink. El bloque *Cinemática inversa UR15* compara ambos en cada paso (sección 5.5). El método de Levenberg–Marquardt, opcional en la especificación, no se implementó.
+
+### 5.1 Método geométrico: idea general
+
+El UR15 tiene tres ejes de muñeca, y la geometría permite **desacoplar** el problema. Primero se ubica el centro de la muñeca, que depende solo de $$p$$ y del eje de aproximación $$a$$. Después se resuelve el resto en un orden en que cada ángulo depende únicamente de los ya calculados.
+
+| Paso | Ángulo | De dónde sale |
+|:--:|:--|:--|
+| 1 | $$q_1$$ | Vista superior: dirección del centro de la muñeca $$p-d_6\,a$$, corregida por el desfase lateral $$d_4$$ |
+| 2 | $$q_5$$ | Componente del eje de aproximación $$a$$ perpendicular al plano del brazo |
+| 3 | $$q_6$$ | Componentes de $$n$$ y $$o$$ (giro de la herramienta sobre su eje), divididas entre $$\sin q_5$$ |
+| 4 | $$q_2+q_3+q_4$$ | Inclinación total del brazo en su plano vertical, a partir de $$a$$ |
+| 5 | $$q_2,\ q_3$$ | Subproblema planar de dos eslabones ($$a_2, a_3$$), resuelto con la ley de cosenos en forma `atan2` |
+| 6 | $$q_4$$ | Diferencia: $$q_4=(q_2+q_3+q_4)-(q_2+q_3)$$ |
+
+### 5.2 Selección de la solución
+
+Para una misma pose existen hasta **ocho soluciones**: dos para el hombro, dos para la muñeca y dos para el codo. `ci_UR15` selecciona siempre la misma combinación, fijando el signo de cada raíz cuadrada:
+
+**Tabla 4.** Rama elegida en cada articulación.
+
+| Elección en el código | Rama | Motivo |
+|:--|:--|:--|
+| `q1 = ... - atan2(-d4, +sqrt(r2))` | Hombro: raíz positiva | Es la rama que contiene la postura HOME del proyecto |
+| `S5 = +sqrt(...)`, es decir $$q_5>0$$ | **Muñeca plegada hacia la base** | Es la misma rama del control en Simulink ($$\sigma_d=[-3\pi/2,\ \pi/2,\ \pi]$$); la otra rama interfería con el brazo del operador |
+| `q2 = atan2(B,A) - atan2(C, +sqrt(...))` | **Codo arriba** | Mantiene el antebrazo por encima de la superficie de trabajo |
+
+Al final, todos los ángulos se normalizan a $$[-\pi,\pi]$$ con $$\operatorname{atan2}(\sin,\cos)$$. Si se proporciona la solución anterior `q_prev`, se elige el ángulo equivalente más cercano: así la trayectoria no presenta saltos de $$2\pi$$. La función también detecta las poses fuera de alcance (raíz de un número negativo) y la singularidad de muñeca ($$\sin q_5\approx 0$$).
+
+<details markdown="1" open>
+<summary><strong>Código completo:</strong> <code>ci_UR15.m</code></summary>
+
+```matlab
+function q = ci_UR15(R, p, q_prev)
+% Cinemática inversa geométrica del UR15 (tu método, en forma de función)
+%   R      : matriz de rotación deseada 3x3 = [n o a]
+%   p      : posición deseada de la brida [x y z] en metros (respecto a la base)
+%   q_prev : (opcional) solución anterior [rad]; elige el ángulo equivalente
+%            más cercano para que la trayectoria no dé vueltas de 360°
+%   q      : ángulos articulares [rad], vector columna 6x1
+
+%% Parámetros de DH del UR15
+d1=0.2186; d4=0.1824; d5=0.1361; d6=0.1434;
+a2=-0.6475; a3=-0.5164;
+
+%% Pose deseada
+nx=R(1,1); ox=R(1,2); ax=R(1,3); px=p(1);
+ny=R(2,1); oy=R(2,2); ay=R(2,3); py=p(2);
+nz=R(3,1); oz=R(3,2); az=R(3,3); pz=p(3);
+
+%% Solución de CI
+r2 = (px-ax*d6)^2 + (py-ay*d6)^2 - d4^2;
+if r2 < 0, error('ci_UR15: posición fuera del alcance (q1)'); end
+q1=atan2(py-ay*d6,px-ax*d6)-atan2(-d4, +sqrt(r2));
+
+S5=+sqrt((-sin(q1)*nx + cos(q1)*ny)^2 + (-sin(q1)*ox + cos(q1)*oy)^2);
+if S5 < 1e-6, error('ci_UR15: singularidad de muñeca (q5 = 0)'); end
+q5=atan2(S5,sin(q1)*ax-cos(q1)*ay);
+q6=atan2(((-sin(q1)*ox + cos(q1)*oy)/(S5)),((sin(q1)*nx - cos(q1)*ny)/(S5)));
+
+q234=atan2((-az/S5),(-(cos(q1)*ax + sin(q1)*ay)/(S5)));
+B1= (cos(q1)*px + sin(q1)*py - d5*sin(q234) + d6*cos(q234)*S5);
+B2= (pz - d1 + d5*cos(q234)+d6*sin(q234)*S5);
+A= -2*B2*a2;
+B=  2*B1*a2;
+C= +B1^2 + B2^2 + a2^2 - a3^2;
+if A^2 + B^2 - C^2 < 0, error('ci_UR15: posición fuera del alcance (q2)'); end
+q2=atan2(B,A) - atan2(C, +sqrt(A^2 + B^2 - C^2));
+q23=atan2((B2-a2*sin(q2))/(a3),(B1-a2*cos(q2))/a3);
+q3=q23-q2;
+q4=q234-q23;
+
+%% Normaliza a [-pi, pi] (sustituye los +-2*pi manuales)
+q = atan2(sin([q1;q2;q3;q4;q5;q6]), cos([q1;q2;q3;q4;q5;q6]));
+
+%% Continuidad con la solución anterior
+if nargin > 2 && ~isempty(q_prev)
+    q_prev = q_prev(:);
+    dq = q - q_prev;
+    q  = q_prev + atan2(sin(dq), cos(dq));
+end
+```
+
+</details>
+
+### 5.3 Orientaciones empleadas
+
+La orientación deseada se expresa con la matriz $$R=[\,n\;o\;a\,]$$. Sus columnas son los ejes de la herramienta escritos en el marco de la base; el más importante es $$a$$, la dirección en que apunta la pinza.
+
+**Tabla 5.** Orientaciones de la herramienta.
+
+| | Matriz $$R$$ | Eje de aproximación $$a$$ | Uso |
+|:--|:--|:--|:--|
+| **R1**: pinza hacia abajo | $$\begin{bmatrix}0&1&0\\1&0&0\\0&0&-1\end{bmatrix}$$ | $$(0,0,-1)$$ | Sujeción de frutas y botella, retirada, trayectoria perturbada |
+| **R2**: inclinada 45° hacia la mano | $$\begin{bmatrix}-\tfrac{\sqrt2}{2}&0&\tfrac{\sqrt2}{2}\\0&1&0\\-\tfrac{\sqrt2}{2}&0&-\tfrac{\sqrt2}{2}\end{bmatrix}$$ | $$(0.71,\,0,\,-0.71)$$ | Entrega de la fruta en la palma |
+| **R(q)**: orientación actual | $$R$$ de la cinemática directa de $$q$$ | Hacia abajo, con el giro que impone $$q_1$$ | Bloque *Cinemática inversa UR15* de Simulink |
+
+- **Por qué R2 está inclinada y no horizontal.** Con la pinza horizontal apuntando al operador (+y), la muñeca quedaba bajo la brida, a 3.7 cm de los dedos. Girar la herramienta sobre su eje no lo corrige, porque solo cambia $$q_6$$. La inclinación de 45° hacia +x sube la muñeca y lleva la holgura a 13 cm.
+- **Por qué el bloque de Simulink usa R(q).** El control cinemático mantiene la pinza hacia abajo mediante $$\sigma$$, pero su giro sobre el eje vertical acompaña a $$q_1$$. Con R(q), la CI geométrica resuelve exactamente la misma pose que alcanza el control, y la comparación entre ambos métodos es directa.
+
+### 5.4 Verificación con dos orientaciones: `ci_dos_orientaciones_UR15.m`
+
+Este script resuelve **el mismo punto** con R1 y con R2, comprueba cada solución con la cinemática directa y mueve el robot en RoboDK:
+
+```matlab
+p  = [0.60, 0.10, 0.45];   % punto deseado de la brida [m]
+R  = {R1, R2};
+for k = 1:2
+    q = ci_UR15(R{k}, p);                 % cinemática inversa geométrica
+    T = cd_UR15(q);                       % comprobación con cinemática directa
+    fprintf('  error posición    = %.2e m\n', norm(T(1:3,4).' - p));
+    fprintf('  error orientación = %.2e\n',   norm(T(1:3,1:3) - R{k}, 'fro'));
+    robot.MoveJ(rad2deg(q.'));
+end
+```
+
+**Tabla 6.** Resultados para $$p=(0.60,\ 0.10,\ 0.45)$$ m.
+
+| Orientación | $$q$$ [°] | Error de posición | Error de orientación |
+|:--|:--|--:|--:|
+| R1 | [26.91, −90.50, −121.37, −58.13, 90.00, −153.09] | 5.3·10⁻¹⁶ m | 1.2·10⁻¹⁵ |
+| R2 | [32.36, −94.01, −136.92, 1.12, 67.76, 114.13] | 2.7·10⁻¹⁶ m | 5.5·10⁻¹⁶ |
+
+El mismo punto requiere configuraciones distintas según la orientación: R2 inclina la muñeca ($$q_4$$ pasa de −58° a 1° y $$q_5$$ de 90° a 68°). En ambos casos, la cinemática directa reproduce la pose con error de redondeo numérico.
+
+### 5.5 Uso en las tareas y en Simulink
+
+**Ciclos de interacción con CI (`entrega_CI_UR15.m`).** Cada punto de paso se resuelve con la orientación que le corresponde: R1 para tomar y R2 para entregar. La solución del punto anterior se pasa como `q_prev`:
+
+```matlab
+Rw = {R1, R1, R1, R1, R2, R2, R2, R1};            % orientación de cada punto de paso
+Q(:,1) = Q_home;
+for k = 2:size(P,1)-1
+    Q(:,k) = ci_UR15(Rw{k}, P(k,:), Q(:,k-1));    % CI geométrica, continua con el punto anterior
+end
+```
+
+Entre puntos de paso hay dos opciones:
+
+- **Perfil quíntico articular** entre las soluciones de la CI.
+- **Recta cartesiana con CI en cada paso** (`metodo = 2`, cuando la orientación no cambia):
+
+```matlab
+q = ci_UR15(Ra, Pa + (Pb - Pa)*s, q_prev);       % línea recta cartesiana + CI
+```
+
+**Bloque *Cinemática inversa UR15* (Simulink).** En cada paso recibe la posición deseada y los ángulos del integrador. Resuelve la CI geométrica con la orientación actual y muestra en un *Display* la solución y su diferencia con el integrador:
+
+```matlab
+function q_ci = Cinematica_Inversa_UR15(u)
+%% Cinemática inversa geométrica dentro del Simulink (verificación en línea)
+% u    = [xd; yd; zd; q1; ...; q6]  -> posición deseada y ángulos del integrador
+% q_ci = [q1 ... q6 de la CI en grados,  error máximo |q_CI - q_integrador| en grados]
+% Orientación deseada R: la que tiene la pinza en este instante (CD de q), para comparar
+% la CI geométrica con el control cinemático en las mismas condiciones.
+coder.extrinsic('ci_UR15', 'cd_UR15', 'addpath', 'fileparts', 'get_param');
+persistent listo
+if isempty(listo)
+    listo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+end
+Xd = u(1:3);
+q  = u(4:9);
+T = zeros(4,4);
+T = cd_UR15(q);                  % pose actual de la brida (cinemática directa)
+R = T(1:3,1:3);                  % orientación R = [n o a]
+qci = zeros(6,1);
+qci = ci_UR15(R, Xd, q);         % CI geométrica (la misma función de entrega_CI_UR15.m)
+dq  = qci - q(:);
+err = max(abs(atan2(sin(dq), cos(dq))));   % diferencia angular CI vs integrador
+q_ci = [qci' * 180/pi, err * 180/pi];
+end
+```
+
+**Tabla 7.** Comparación entre la CI geométrica y el control cinemático en Simulink.
+
+| Condición | Resultado |
+|:--|:--|
+| Robot en HOME | CI = $$[0,\ -90,\ -90,\ -90,\ 90,\ 180]^\circ$$, diferencia con el integrador: 0° |
+| Durante una entrega | Diferencia máxima de 0.64°, debida al error de seguimiento de milímetros: la CI resuelve la posición deseada y el integrador está en la real |
 
 {: .note }
-> La primera versión de R2 empleaba un eje de aproximación horizontal hacia el operador (+y). En esa postura la muñeca quedaba bajo la brida, a 3.7 cm de los dedos del operador. Una rotación de la herramienta sobre su propio eje no modifica esta condición, porque solo altera $$q_6$$. La inclinación de 45° hacia +x reubica la muñeca por encima y por detrás de la brida: la holgura con el operador sube a 13 cm y la holgura con el escritorio es de 10 cm.
+> **En resumen:** la CI geométrica calcula los ángulos de una pose de forma directa; la CI diferencial llega a ellos poco a poco, integrando el jacobiano. El proyecto implementa ambas y verifica en línea que producen la misma configuración.

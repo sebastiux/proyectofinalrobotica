@@ -24,6 +24,8 @@ for i = 1:numel(charts)
         ok(2) = true;
     elseif contains(ch.Name, 'Mover')
         ch.Script = leer('codigo_bloque_mover.txt');
+    elseif contains(ch.Name, 'inversa')
+        ch.Script = leer('codigo_bloque_ci.txt');
     end
 end
 if ~all(ok)

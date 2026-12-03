@@ -14,7 +14,7 @@ que está en el extremo del escritorio.
 |---|---|
 | 1. Cinemática directa | `cd_UR15.m`, bloque *Cinemática directa UR15* del Simulink |
 | 2. Control cinemático | `Cntr_Cin_UR15_RoboDk.slx` (posición + orientación, entrega por voz) |
-| 3. CI geométrica, 2 orientaciones | `ci_UR15.m`, `ci_dos_orientaciones_UR15.m`, `entrega_CI_UR15.m` (R1 hacia abajo para tomar, R2 inclinada 45° para entregar) |
+| 3. CI geométrica, 2 orientaciones | `ci_UR15.m`, `ci_dos_orientaciones_UR15.m`, `entrega_CI_UR15.m` (R1 hacia abajo para tomar, R2 inclinada 45° para entregar). En Simulink, el bloque **Cinemática inversa UR15** llama a `ci_UR15` en cada paso y muestra q de la CI y su diferencia con el integrador |
 | Trayectorias: quíntico + trapezoidal | `quintico.m`, `trapezoidal.m` (script) y bloque de trayectorias (Simulink) |
 | Escenario | `crear_escenario_UR15.m` + `mesa.stl`, `pedestal.stl`, carpeta `modelos/` |
 | Escena en RoboDK (pinza, frutas, entrega) | `RoboDK_escena_UR15.m` |

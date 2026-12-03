@@ -1,0 +1,23 @@
+function q_ci = Cinematica_Inversa_UR15(u)
+%% Cinemática inversa geométrica dentro del Simulink (verificación en línea)
+% u    = [xd; yd; zd; q1; ...; q6]  -> posición deseada y ángulos del integrador
+% q_ci = [q1 ... q6 de la CI en grados,  error máximo |q_CI - q_integrador| en grados]
+% Orientación deseada R: la que tiene la pinza en este instante (CD de q), para comparar
+% la CI geométrica con el control cinemático en las mismas condiciones.
+coder.extrinsic('ci_UR15', 'cd_UR15', 'addpath', 'fileparts', 'get_param');
+persistent listo
+if isempty(listo)
+    listo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+end
+Xd = u(1:3);
+q  = u(4:9);
+T = zeros(4,4);
+T = cd_UR15(q);                  % pose actual de la brida (cinemática directa)
+R = T(1:3,1:3);                  % orientación R = [n o a]
+qci = zeros(6,1);
+qci = ci_UR15(R, Xd, q);         % CI geométrica (la misma función de entrega_CI_UR15.m)
+dq  = qci - q(:);
+err = max(abs(atan2(sin(dq), cos(dq))));   % diferencia angular CI vs integrador
+q_ci = [qci' * 180/pi, err * 180/pi];
+end

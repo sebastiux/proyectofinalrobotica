@@ -9,7 +9,7 @@ math: true
 
 El modelo `Cntr_Cin_UR15_RoboDk.slx` conserva la estructura del modelo de referencia del curso (UR3), adaptada al UR15. El comportamiento se concentra en:
 
-- **cuatro bloques MATLAB Function**, cuyo código se transcribe íntegramente en esta sección;
+- **cinco bloques MATLAB Function**, cuyo código se transcribe íntegramente en esta sección;
 - **tres funciones auxiliares** de MATLAB que interactúan con RoboDK.
 
 Repositorio: [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto). El código de cada bloque se encuentra también en los archivos `codigo_bloque_*.txt`.
@@ -31,6 +31,9 @@ flowchart LR
     INT -->|q| MV["Mover robot<br/>RoboDK UR15"]
     INT --> DMX["Demux → q1…q6"]
     CD --> ERR["Errores x, y, z<br/>Scopes · Record"]
+    GT -->|"xd, yd, zd"| CI["Cinemática inversa<br/>UR15 (ci_UR15)"]
+    DMX -->|"q1…q6"| CI
+    CI --> DCI["Display<br/>q CI y error"]
     MV -.->|"setJoints"| R[("RoboDK")]
     TR -.->|"estado de la pinza"| R
 ```
@@ -506,9 +509,56 @@ end
 
 ---
 
-## 6. Funciones auxiliares de MATLAB
+## 6. Bloque «Cinemática inversa UR15»
 
-### 6.1 `RoboDK_escena_UR15.m`: gestor de la escena
+| | |
+|:--|:--|
+| **Firma** | `q_ci = Cinematica_Inversa_UR15(u)` |
+| **Entrada** | `u = [xd; yd; zd; q1; …; q6]`: posición deseada y ángulos del integrador, a través de bloques *From* y un *Mux* de 9 entradas |
+| **Salida** | `q_ci`: los seis ángulos de la CI geométrica [°] y su diferencia máxima con el integrador [°], en un *Display* |
+| **Llamadas extrínsecas** | `cd_UR15` (orientación actual) y `ci_UR15` (CI geométrica) |
+
+El bloque incorpora la **cinemática inversa geométrica** al modelo como verificación en línea; no interviene en el lazo de control. En cada paso:
+
+1. obtiene la orientación actual de la pinza $$R(q)$$ con la cinemática directa;
+2. resuelve con `ci_UR15` los ángulos que llevan la brida a $$X_d$$ con esa orientación;
+3. compara el resultado con los ángulos del integrador.
+
+En HOME la diferencia es 0°. Durante el movimiento es menor que 1°, por el error de seguimiento de milímetros. El método y las orientaciones se explican en [Cinemática y control]({{ '/03-cinematica-control/' | relative_url }}#5-cinemática-inversa).
+
+**Código del bloque** (`codigo_bloque_ci.txt`):
+
+```matlab
+function q_ci = Cinematica_Inversa_UR15(u)
+%% Cinemática inversa geométrica dentro del Simulink (verificación en línea)
+% u    = [xd; yd; zd; q1; ...; q6]  -> posición deseada y ángulos del integrador
+% q_ci = [q1 ... q6 de la CI en grados,  error máximo |q_CI - q_integrador| en grados]
+% Orientación deseada R: la que tiene la pinza en este instante (CD de q), para comparar
+% la CI geométrica con el control cinemático en las mismas condiciones.
+coder.extrinsic('ci_UR15', 'cd_UR15', 'addpath', 'fileparts', 'get_param');
+persistent listo
+if isempty(listo)
+    listo = 1;
+    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+end
+Xd = u(1:3);
+q  = u(4:9);
+T = zeros(4,4);
+T = cd_UR15(q);                  % pose actual de la brida (cinemática directa)
+R = T(1:3,1:3);                  % orientación R = [n o a]
+qci = zeros(6,1);
+qci = ci_UR15(R, Xd, q);         % CI geométrica (la misma función de entrega_CI_UR15.m)
+dq  = qci - q(:);
+err = max(abs(atan2(sin(dq), cos(dq))));   % diferencia angular CI vs integrador
+q_ci = [qci' * 180/pi, err * 180/pi];
+end
+```
+
+---
+
+## 7. Funciones auxiliares de MATLAB
+
+### 7.1 `RoboDK_escena_UR15.m`: gestor de la escena
 
 Simulink determina **cuándo** se sujeta y se libera un objeto; esta función materializa esos eventos en RoboDK. Se trata de una máquina de estados que actúa únicamente en las transiciones.
 
@@ -623,7 +673,7 @@ if d2.Valid(), d2.setPose(transl(0, -(g + 6), 0) * rotz(pi)); end
 end
 ```
 
-### 6.2 `leer_comando_voz.m`: recepción de comandos
+### 7.2 `leer_comando_voz.m`: recepción de comandos
 
 La función lee el comando de forma no bloqueante y emite el latido hacia la interfaz. El protocolo se describe en [Control por voz en Python]({{ '/06-voz-python/' | relative_url }}).
 
@@ -676,11 +726,11 @@ end
 
 ---
 
-## 7. Gráficas de Simulink
+## 8. Gráficas de Simulink
 
 Los seis *Scopes* del modelo comparan la posición de la brida, obtenida por cinemática directa, con la referencia, y registran el error en cada eje.
 
-### 7.1 Robot en reposo en HOME (capturas de Simulink)
+### 8.1 Robot en reposo en HOME (capturas de Simulink)
 
 | | |
 |:--:|:--:|
@@ -693,7 +743,7 @@ Los seis *Scopes* del modelo comparan la posición de la brida, obtenida por cin
 
 **Figura 3.** Señales de los *Scopes* con el manipulador en reposo. La posición coincide con la referencia hasta la precisión de punto flotante ($$10^{-15}$$ m), lo que confirma la consistencia entre la condición inicial del integrador y el punto $$P_0$$ del planificador.
 
-### 7.2 Respuesta durante una entrega (réplica numérica del lazo)
+### 8.2 Respuesta durante una entrega (réplica numérica del lazo)
 
 [![Convergencia durante una entrega]({{ '/assets/img/simulink/scopes/replica-entrega-manzana.png' | relative_url }})]({{ '/assets/img/simulink/scopes/replica-entrega-manzana.png' | relative_url }})
 

@@ -47,8 +47,8 @@ math: true
 - **Tareas completadas.** El sistema completa las tres tareas: entrega de cada fruta en la palma, retirada de cualquier objeto sostenido (incluida la botella) con depósito en el contenedor, y entrega de la botella con trayectoria perturbada y aproximación en espiral.
 - **Orientación y singularidades.** El eje de aproximación permanece vertical durante todo el ciclo, y la manipulabilidad satisface $$\lvert\det J_a\rvert\ge0.12$$.
 - **Desempeño temporal.** La simulación se ejecuta en tiempo real con la escena completa (≈ 43 400 triángulos).
-- **Cinemática inversa.** La solución geométrica reproduce cada punto de paso con error de cinemática directa del orden de $$10^{-15}$$, para ambas orientaciones.
-- **Reposo.** En reposo en HOME, los Scopes de Simulink registran errores de posición del orden de $$10^{-15}$$ m (véase [Simulink]({{ '/05-simulink/' | relative_url }}#7-gráficas-de-simulink)).
+- **Cinemática inversa.** La solución geométrica reproduce cada punto de paso con error de cinemática directa del orden de $$10^{-15}$$, para ambas orientaciones. En Simulink, el bloque *Cinemática inversa UR15* coincide con el control cinemático: 0° en HOME y menos de 1° durante el movimiento.
+- **Reposo.** En reposo en HOME, los Scopes de Simulink registran errores de posición del orden de $$10^{-15}$$ m (véase [Simulink]({{ '/05-simulink/' | relative_url }}#8-gráficas-de-simulink)).
 
 [![Escena final]({{ '/assets/img/robodk/escena-final.png' | relative_url }})]({{ '/assets/img/robodk/escena-final.png' | relative_url }})
 
