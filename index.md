@@ -4,90 +4,133 @@ title: Proyecto
 nav_order: 1
 ---
 
-# UR15 que obedece por voz: interacción humano-robot en RoboDK
+# Interacción humano-robot mediante comandos de voz para un manipulador UR15 simulado en RoboDK con control cinemático en MATLAB/Simulink
 
-**Materia:** Control Avanzado y Robótica · Universidad Iberoamericana Ciudad de México · Otoño 2026  
-**Autor:** Carlos Ortega
+**Autor:** Carlos Ortega  
+**Materia:** Control Avanzado y Robótica · Universidad Iberoamericana Ciudad de México · Otoño 2026
 
 Contenido:
-- [1. Proyecto](#descripción-del-proyecto) (esta página): objetivo, requisitos y arquitectura
-- [2. Interacción humano-robot]({{ '/01-interaccion-humano-robot/' | relative_url }}): escenario, comandos, seguridad y retroalimentación
-- [3. Ambiente virtual]({{ '/02-ambiente-virtual/' | relative_url }}): cómo se construyó la escena en RoboDK, con visor 3D
-- [4. Cinemática y control]({{ '/03-cinematica-control/' | relative_url }}): DH, cinemática directa, jacobiano, control cinemático y CI
-- [5. Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}): cómo se razonaron, verificaron y corrigieron
+- [1. Proyecto](#resumen) (esta página): resumen, objetivos y arquitectura
+- [2. Interacción humano-robot]({{ '/01-interaccion-humano-robot/' | relative_url }}): escenario, protocolo de interacción y seguridad
+- [3. Ambiente virtual]({{ '/02-ambiente-virtual/' | relative_url }}): construcción de la escena en RoboDK
+- [4. Cinemática y control]({{ '/03-cinematica-control/' | relative_url }}): modelo cinemático, control y cinemática inversa
+- [5. Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}): metodología de diseño y verificación
 - [6. Código: Simulink]({{ '/05-simulink/' | relative_url }})
 - [7. Código: control por voz en Python]({{ '/06-voz-python/' | relative_url }})
 - [8. Ejecución, resultados y conclusiones]({{ '/07-resultados/' | relative_url }})
 
+---
+
+## Resumen
+
+Se presenta un sistema de interacción humano-robot (HRI) en el que un manipulador colaborativo **UR15**, simulado en **RoboDK**, atiende órdenes verbales en **ruso** emitidas por un operador humano. El reconocimiento de voz se realiza localmente con **Vosk** sobre una gramática cerrada de cinco palabras. El control del manipulador se implementa en **MATLAB/Simulink** mediante un esquema de control cinemático en velocidad, basado en la pseudoinversa de un jacobiano aumentado con restricciones de orientación. Las trayectorias cartesianas se generan por interpolación entre puntos de paso con escalamiento temporal **quíntico** o **trapezoidal (LSPB)**.
+
+El sistema ejecuta tres tareas colaborativas:
+
+- la entrega de un objeto en la mano del operador;
+- la retirada del objeto que el operador sostiene y su depósito en un contenedor;
+- una trayectoria deliberadamente perturbada (modo "borracho"), que demuestra la expresividad del movimiento.
+
+Todas las trayectorias se verificaron en simulación contra las mallas geométricas del operador y del mobiliario antes de su ejecución. En todos los ciclos se obtuvo:
+
+- un error de seguimiento máximo de 10.6 mm;
+- velocidades articulares por debajo del 92 % de los límites del fabricante;
+- una distancia mínima de 10.9 cm entre el eje de los eslabones y el operador.
+
+**Palabras clave:** interacción humano-robot, control cinemático, jacobiano aumentado, planeación de trayectorias, polinomio quíntico, reconocimiento de voz, UR15, RoboDK.
+
 [![Escena final en RoboDK]({{ '/assets/img/robodk/escena-final.png' | relative_url }})]({{ '/assets/img/robodk/escena-final.png' | relative_url }})
 
-**Figura 1:** Escena final en RoboDK: el UR15 con pinza sobre su pedestal, el escritorio con las frutas y la botella, y la persona con la mano extendida esperando el objeto.
+**Figura 1.** Estación simulada: manipulador UR15 con pinza sobre pedestal, superficie de trabajo con los objetos manipulables (plátano, manzana, naranja y botella) y operador humano con la mano en posición de recepción.
 
 ---
 
-## Descripción del proyecto
+## 1. Introducción
 
-Un **UR15** simulado en **RoboDK** atiende a una persona que le habla **en ruso**. La persona pide una fruta y el robot la toma del escritorio y se la pone en la mano; le pide que tire lo que sostiene y el robot lo recoge de su mano y lo lleva al bote; le pide vodka y el robot, "borracho", le lleva la botella tambaleándose.
+Los robots colaborativos comparten el espacio de trabajo con personas, lo que exige interfaces de comando naturales y garantías geométricas de no colisión. La voz es un canal de comando adecuado cuando el operador tiene las manos ocupadas o no tiene acceso a una consola. Sin embargo, su uso exige confirmar al operador que la orden fue recibida y ejecutada.
 
-El tema central es la **interacción humano-robot (HRI)**: el robot trabaja junto a una persona, recibe órdenes por voz, le entrega y le quita objetos en la mano, y lo hace sin chocar con ella ni con el mobiliario.
+En este trabajo se integra una cadena completa, desde la palabra hablada hasta el movimiento del manipulador, sobre un escenario de entrega y retirada de objetos en la mano del operador. Se pone énfasis en tres aspectos de la interacción:
 
-| Voz (ruso) | Pronunciación | Qué hace el robot | Duración |
-|:--|:--|:--|:--|
-| банан | *banán* | Toma el plátano del escritorio y lo deja en la mano | 6.7 s |
-| яблоко | *iábloka* | Igual, con la manzana | 6.7 s |
-| апельсин | *apelsín* | Igual, con la naranja | 6.7 s |
-| мусор | *músar* (basura) | Toma lo que la persona tiene en la mano (fruta o botella) y lo tira al bote | 7.9 s |
-| водка | *vódka* | "Robot borracho": lleva la botella a la mano tambaleándose y con una espiral al final | 16.2 s |
+1. **comunicación bidireccional:** el operador recibe confirmación del estado del sistema;
+2. **seguridad geométrica:** las holguras se verifican contra el modelo del operador;
+3. **legibilidad del movimiento:** el estilo de la trayectoria comunica la naturaleza de la tarea.
 
-## Requisitos de la entrega y dónde se cumplen
+### 1.1 Objetivos y requisitos
 
-| Requisito | Cómo se cumple | Página |
+| Requisito | Implementación | Sección |
 |:--|:--|:--|
-| Cinemática directa | Parámetros DH del UR15 y `cd_UR15.m`; el bloque *Cinemática directa UR15* de Simulink | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
-| Control cinemático para llegar a un punto | Control con la pseudoinversa del jacobiano aumentado (posición + orientación) en Simulink | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}), [Simulink]({{ '/05-simulink/' | relative_url }}) |
-| Cinemática inversa geométrica con ≥ 2 orientaciones | `ci_UR15.m` con **R1** (pinza hacia abajo) y **R2** (pinza inclinada 45° hacia la mano) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
-| Planeación de trayectorias con ≥ 2 métodos (quíntico obligatorio) | **Polinomio quíntico** y **perfil trapezoidal LSPB**, seleccionables con `metodo` | [Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}) |
-| Escenario de interacción humano-robot | Comandos de voz en ruso, entrega en la mano, retiro de la mano, holguras verificadas | [HRI]({{ '/01-interaccion-humano-robot/' | relative_url }}) |
+| Cinemática directa | Convención de Denavit–Hartenberg estándar con los parámetros del UR15 (`cd_UR15.m` y bloque de Simulink) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
+| Control cinemático a un punto en el espacio | Ley de control en velocidad con pseudoinversa del jacobiano aumentado y prealimentación | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}), [Simulink]({{ '/05-simulink/' | relative_url }}) |
+| Cinemática inversa geométrica con al menos dos orientaciones | Solución analítica `ci_UR15.m` evaluada con **R1** (eje de aproximación vertical) y **R2** (inclinado 45°) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
+| Planeación de trayectorias con al menos dos métodos (quíntico obligatorio) | Escalamiento temporal **quíntico** y **trapezoidal LSPB**, seleccionables | [Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}) |
+| Escenario de interacción humano-robot | Comandos de voz, entrega y retirada en la mano del operador, verificación de holguras | [HRI]({{ '/01-interaccion-humano-robot/' | relative_url }}) |
 
-## Arquitectura
+### 1.2 Vocabulario de comandos
 
-Tres programas corren a la vez en la misma computadora y se comunican por archivos de texto y por la API de RoboDK:
+| Comando (ruso) | Transliteración | Tarea | Duración del ciclo |
+|:--|:--|:--|--:|
+| банан | *banán* | Entrega del plátano en la mano del operador | 6.7 s |
+| яблоко | *iábloka* | Entrega de la manzana | 6.7 s |
+| апельсин | *apelsín* | Entrega de la naranja | 6.7 s |
+| мусор | *músar* ("basura") | Retirada del objeto sostenido por el operador y depósito en el contenedor | 7.9 s |
+| водка | *vódka* | Entrega de la botella con trayectoria perturbada y aproximación en espiral | 16.2 s |
+
+---
+
+## 2. Arquitectura del sistema
+
+El sistema consta de tres procesos concurrentes en la misma estación de trabajo:
+
+- la interfaz de voz en Python;
+- el modelo de control en Simulink;
+- el simulador RoboDK.
+
+La interfaz y Simulink se comunican mediante archivos de texto con escritura atómica. Simulink actúa sobre RoboDK a través de su API.
 
 ```mermaid
 flowchart TB
-    P(["Persona<br/>(habla en ruso)"]) -->|micrófono| H
+    P(["Operador<br/>(comando verbal)"]) -->|micrófono| H
     subgraph PY["Python · hmi_voz.py"]
         H["HMI tkinter<br/>Vosk offline<br/>gramática cerrada"]
     end
     H -->|"comando_voz.txt<br/>(1–5)"| L
-    L -->|"estado_matlab.txt<br/>(latido cada 1 s)"| H
+    L -->|"estado_matlab.txt<br/>(latido, 1 Hz)"| H
     subgraph ML["MATLAB / Simulink · Cntr_Cin_UR15_RoboDk.slx"]
         L["leer_comando_voz.m"] --> T["Planificación de<br/>trayectorias<br/>(quíntico / LSPB)"]
-        T -->|"xd, yd, zd<br/>+ derivadas"| C["Control cinemático<br/>dq = J⁺(ẋd − K·e)"]
-        C --> I["Integrador<br/>q = ∫dq"]
+        T -->|"Xd, Ẋd"| C["Control cinemático<br/>q̇ = Ja⁺(Ẋd − K·e)"]
+        C --> I["Integrador<br/>q = ∫q̇ dt"]
         I --> FK["Cinemática directa"]
-        FK -->|"x, y, z"| C
-        I --> M["Mover robot<br/>RoboDK"]
+        FK -->|"X"| C
+        I --> M["Envío a RoboDK"]
         T -->|"estado de la pinza"| E["RoboDK_escena_UR15.m"]
     end
     M -->|"setJoints (API)"| R
-    E -->|"dedos, frutas,<br/>setParent (API)"| R
+    E -->|"pinza y objetos (API)"| R
     subgraph RD["RoboDK"]
-        R["UR15 + pinza<br/>escritorio, persona,<br/>frutas, botella, bote"]
+        R["UR15 + pinza<br/>escritorio, operador,<br/>objetos, contenedor"]
     end
 ```
 
-**Figura 2:** Arquitectura del sistema. La HMI reconoce la palabra y deja un número en un archivo; Simulink lo lee, genera la trayectoria, cierra el lazo de control cinemático y mueve el robot y la escena en RoboDK.
+**Figura 2.** Arquitectura del sistema y flujo de información desde el comando verbal hasta el movimiento del manipulador.
 
-| Componente | Archivo | Qué hace |
+| Componente | Archivo | Función |
 |:--|:--|:--|
-| HMI de voz | `UR15_proyecto/hmi_voz.py` | Interfaz en ruso, reconocimiento con Vosk, diagnóstico del micrófono, envío del comando |
-| Modelo de Simulink | `UR15_proyecto/Cntr_Cin_UR15_RoboDk.slx` | Trayectorias, control cinemático, integrador, cinemática directa y envío a RoboDK |
-| Escena en RoboDK | `UR15_proyecto/crear_escenario_UR15.m` | Arma la estación con los modelos 3D de color |
-| Estado de la escena | `UR15_proyecto/RoboDK_escena_UR15.m` | Abre y cierra los dedos, cuelga el objeto de la pinza, lo deja en la mano o en el bote |
-| CI y trayectorias (demo aparte) | `UR15_proyecto/entrega_CI_UR15.m` | Los mismos comandos resueltos con cinemática inversa geométrica y dos orientaciones |
+| Interfaz de voz | `UR15_proyecto/hmi_voz.py` | Captura de audio, reconocimiento, diagnóstico del micrófono y emisión del comando |
+| Modelo de control | `UR15_proyecto/Cntr_Cin_UR15_RoboDk.slx` | Generación de trayectorias, control cinemático, integración y cinemática directa |
+| Construcción de la escena | `UR15_proyecto/crear_escenario_UR15.m` | Ensamble programático de la estación en RoboDK |
+| Gestión de la escena | `UR15_proyecto/RoboDK_escena_UR15.m` | Máquina de estados de la pinza y de los objetos manipulados |
+| Demostración de cinemática inversa | `UR15_proyecto/entrega_CI_UR15.m` | Los mismos ciclos resueltos con cinemática inversa geométrica y dos orientaciones |
 
-Todo el código está en la carpeta [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto) del repositorio.
+El código fuente completo se encuentra en el directorio [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto) del repositorio.
+
+## 3. Organización del documento
+
+- La sección **Interacción humano-robot** describe el escenario, el protocolo de interacción y las medidas de seguridad.
+- La sección **Ambiente virtual** expone el procedimiento de construcción de la escena.
+- La sección **Cinemática y control** presenta el modelo matemático.
+- La sección **Trayectorias** detalla la metodología de diseño y verificación, asistida por un modelo de lenguaje.
+- Las secciones de **código** documentan la implementación.
+- La última sección reporta los **resultados y conclusiones**.
 
 {: .note }
-> Gran parte del diseño y la depuración se hizo en conversación con un asistente de IA (Claude). La página [Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}) documenta ese razonamiento: qué se propuso, cómo se verificó con simulación y qué se corrigió después de cada prueba en RoboDK.
+> El diseño de las trayectorias y la depuración del sistema se realizaron con apoyo de un modelo de lenguaje (Claude, Anthropic). La sección [Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}) documenta esa metodología, incluidas las hipótesis formuladas, su verificación numérica y las correcciones derivadas de cada prueba en el simulador.

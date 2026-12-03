@@ -5,77 +5,82 @@ nav_order: 6
 math: true
 ---
 
-# Código: modelo de Simulink
+# Implementación en Simulink
 
-El modelo `Cntr_Cin_UR15_RoboDk.slx` conserva la estructura del modelo original del curso (UR3) adaptada al UR15. Todo el comportamiento está en **cuatro bloques MATLAB Function**, cuyo código se transcribe completo abajo, y en tres funciones de MATLAB que hablan con RoboDK.
+El modelo `Cntr_Cin_UR15_RoboDk.slx` conserva la estructura del modelo de referencia del curso (UR3), adaptada al UR15. El comportamiento se concentra en:
 
-Archivos: [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto) · el código de cada bloque también está en `codigo_bloque_*.txt` para copiarlo y pegarlo.
+- **cuatro bloques MATLAB Function**, cuyo código se transcribe íntegramente en esta sección;
+- **tres funciones auxiliares** de MATLAB que interactúan con RoboDK.
+
+Repositorio: [`UR15_proyecto/`](https://github.com/sebastiux/proyectofinalrobotica/tree/main/UR15_proyecto). El código de cada bloque se encuentra también en los archivos `codigo_bloque_*.txt`.
 
 ---
 
-## 1) Estructura del modelo
+## 1. Estructura del modelo
 
 ```mermaid
 flowchart LR
-    CLK["Clock1<br/>(DigitalClock 8 ms)"] -->|t| TR["Planificación de<br/>trayectorias"]
+    CLK["Clock1<br/>(DigitalClock, 8 ms)"] -->|t| TR["Planificación de<br/>trayectorias"]
     TR -->|"xd, yd, zd"| GT["Goto xd · yd · zd"]
-    TR --> DER["Derivative ×3"] -->|"dxd, dyd, dzd"| GT
-    GT --> CC["Control Cinemático<br/>Posición UR15"]
+    TR --> DER["Derivative ×3"] -->|"ẋd, ẏd, żd"| GT
+    GT --> CC["Control cinemático<br/>de posición UR15"]
     K["Kx, Ky, Kz"] --> CC
-    CC -->|dq| INT["Integrator 1/s<br/>IC = HOME"]
+    CC -->|q̇| INT["Integrador 1/s<br/>IC = HOME"]
     INT -->|q| CD["Cinemática<br/>directa UR15"]
     CD -->|"xr, yr, zr"| CC
     INT -->|q| MV["Mover robot<br/>RoboDK UR15"]
     INT --> DMX["Demux → q1…q6"]
-    CD --> ERR["error x, y, z<br/>Scopes · Record"]
+    CD --> ERR["Errores x, y, z<br/>Scopes · Record"]
     MV -.->|"setJoints"| R[("RoboDK")]
     TR -.->|"estado de la pinza"| R
 ```
 
-**Figura 1:** Diagrama de bloques reconstruido del `.slx` (bloques y conexiones reales). Las líneas punteadas son llamadas a MATLAB que actúan sobre RoboDK.
+**Figura 1.** Diagrama de bloques reconstruido a partir del archivo `.slx` (bloques y conexiones reales). Las líneas discontinuas representan llamadas extrínsecas a MATLAB que actúan sobre RoboDK.
 
 [![Detalle del modelo]({{ '/assets/img/simulink/modelo-detalle-trayectorias-control.png' | relative_url }})]({{ '/assets/img/simulink/modelo-detalle-trayectorias-control.png' | relative_url }})
 
-**Figura 2:** Detalle del modelo en Simulink: bloque de trayectorias con sus derivadas (izquierda) y entradas del bloque de control junto al integrador (derecha).
+**Figura 2.** Detalle del modelo: bloque de trayectorias con sus derivadores (izquierda) y entradas del bloque de control junto al integrador (derecha).
 
-### Configuración
+### 1.1 Configuración de la simulación
 
-| Parámetro | Valor | Por qué |
+**Tabla 1.** Parámetros de configuración del modelo.
+
+| Parámetro | Valor | Justificación |
 |:--|:--|:--|
-| Solver | `ode1` (Euler), paso fijo 8 ms | Una sola evaluación por paso: suficiente para el control cinemático y 4 veces más rápido que `ode4` |
-| Stop Time | `inf` | El robot espera comandos de voz indefinidamente |
-| Pacing | tiempo real (1×) | El robot de RoboDK se mueve a la velocidad real de la trayectoria |
-| Reloj | `DigitalClock` de 8 ms | Los bloques con variables `persistent` y llamadas `coder.extrinsic` necesitan tiempo de muestreo discreto |
-| Condición inicial del integrador | `[0; -pi/2; -pi/2; -pi/2; pi/2; pi]` | HOME `[0 −90 −90 −90 90 180]°`, igual que en RoboDK |
-| Kx, Ky, Kz | 1 | Con la prealimentación $$\dot X_d$$ basta una ganancia baja |
+| Solver | `ode1` (Euler), paso fijo de 8 ms | Una evaluación por paso; suficiente para el lazo cinemático y cuatro veces menos costoso que `ode4` |
+| Tiempo de paro | `inf` | Operación continua a la espera de comandos |
+| *Pacing* | Tiempo real (1×) | La visualización en RoboDK reproduce la escala temporal de la trayectoria |
+| Reloj | `DigitalClock`, 8 ms | Los bloques con variables `persistent` y llamadas `coder.extrinsic` requieren tiempo de muestreo discreto |
+| Condición inicial del integrador | `[0; -pi/2; -pi/2; -pi/2; pi/2; pi]` | HOME, $$[0,-90,-90,-90,90,180]^\circ$$, consistente con RoboDK |
+| $$K_x, K_y, K_z$$ | 1 | La prealimentación $$\dot X_d$$ permite ganancias bajas |
 
 {: .note }
-> Los bloques agregan la carpeta del `.slx` al path de MATLAB al arrancar (`addpath(fileparts(get_param(...)))`). Así el modelo encuentra `RoboDK_escena_UR15` y las demás funciones aunque MATLAB esté parado en otra carpeta.
+> En su primera ejecución, los bloques agregan el directorio del modelo al *path* de MATLAB (`addpath(fileparts(get_param(...)))`). Así, las funciones auxiliares se resuelven aunque el directorio de trabajo sea otro.
 
 ---
 
-## 2) Bloque «Planificación de trayectorias»
+## 2. Bloque «Planificación de trayectorias»
 
 | | |
 |:--|:--|
-| **Función** | `[xd, yd, zd] = Trayectorias_deseadas(t)` |
+| **Firma** | `[xd, yd, zd] = Trayectorias_deseadas(t)` |
 | **Entrada** | `t`: tiempo de simulación (reloj discreto de 8 ms) |
-| **Salidas** | `xd, yd, zd`: posición deseada de la brida [m]; sus derivadas salen de tres bloques *Derivative* |
-| **Llama a** | `leer_comando_voz` (comando de la HMI) y `RoboDK_escena_UR15` (estado de la pinza), con `coder.extrinsic` |
+| **Salidas** | `xd, yd, zd`: posición deseada de la brida [m]; sus derivadas se obtienen con tres bloques *Derivative* |
+| **Llamadas extrínsecas** | `leer_comando_voz` (comando de la interfaz) y `RoboDK_escena_UR15` (estado de la pinza) |
 
-Es el **cerebro del escenario**. En cada paso:
+El bloque implementa el supervisor de tareas. En cada periodo de muestreo:
 
-1. Si el robot está en HOME, revisa si llegó un comando de voz.
-2. Elige el ciclo: entrega (1–3), basura (4) o vodka (5). Para basura, primero pregunta a la escena qué tiene la persona en la mano.
-3. Calcula la posición deseada recorriendo los waypoints con el perfil quíntico o LSPB (`metodo = 1` o `2`).
-4. Calcula el **estado de la pinza** según el tiempo dentro del ciclo y se lo pasa a `RoboDK_escena_UR15`.
+1. En reposo, consulta la llegada de un comando de voz.
+2. Selecciona la tarea: entrega (1–3), retirada (4) o trayectoria perturbada (5). Para la retirada, consulta previamente qué objeto sostiene el operador.
+3. Evalúa la posición deseada interpolando los puntos de paso con perfil quíntico o LSPB (`metodo = 1` o `2`).
+4. Determina el estado de la pinza a partir del tiempo transcurrido en el ciclo y lo comunica a `RoboDK_escena_UR15`.
 
-Las funciones locales:
+Las funciones locales son:
 
-- `recorre`: interpola los waypoints, con tramos rectos, con tambaleo o en espiral.
-- `fase`: decide el estado de la pinza.
-- `escala_tiempo`: aplica el quíntico o el LSPB.
-- `coef_quintico`: resuelve los 6 coeficientes del polinomio.
+- `recorre`: interpolación por tramos (rectilíneos, perturbados o en espiral);
+- `fase`: estado de la pinza;
+- `escala_tiempo`: perfil quíntico o LSPB;
+- `coef_quintico`: solución del sistema de 6×6 para los coeficientes del polinomio.
 
 **Código del bloque** (`codigo_bloque_trayectorias.txt`):
 
@@ -266,19 +271,19 @@ end
 
 ---
 
-## 3) Bloque «Control Cinemático Posición UR15»
+## 3. Bloque «Control Cinemático Posición UR15»
 
 | | |
 |:--|:--|
-| **Función** | `dq = robot(t, q, xd, yd, zd, dxd, dyd, dzd, Kx, Ky, Kz, xrobot, yrobot, zrobot)` |
-| **Entradas** | `q` del integrador, la posición y velocidad deseadas, las ganancias y la posición actual (de la cinemática directa) |
-| **Salida** | `dq`: velocidades articulares [rad/s], que el integrador convierte en `q` |
+| **Firma** | `dq = robot(t, q, xd, yd, zd, dxd, dyd, dzd, Kx, Ky, Kz, xrobot, yrobot, zrobot)` |
+| **Entradas** | `q` del integrador, posición y velocidad deseadas, ganancias y posición actual (cinemática directa) |
+| **Salida** | `dq`: velocidades articulares [rad/s], integradas para obtener `q` |
 
-Implementa la ley de control con el jacobiano aumentado:
+El bloque implementa la ley de control
 
-$$\dot q = J_a^{+}\begin{bmatrix}\dot X_d - K(X-X_d)\\ -K_o(\sigma-\sigma_d)\end{bmatrix}$$
+$$\dot q = J_a^{+}\begin{bmatrix}\dot X_d - K(X-X_d)\\ -K_o(\sigma-\sigma_d)\end{bmatrix}.$$
 
-Las filas $$J_p$$ son las derivadas parciales de la cinemática directa del UR15 (ver [Cinemática y control]({{ '/03-cinematica-control/' | relative_url }})); las filas $$J_o$$ mantienen la pinza hacia abajo con la muñeca del lado del robot.
+Las filas de $$J_p$$ son las derivadas parciales de la cinemática directa del UR15 (véase [Cinemática y control]({{ '/03-cinematica-control/' | relative_url }})). Las filas de $$J_o$$ imponen el eje de aproximación vertical, con la muñeca en la rama plegada hacia la base.
 
 **Código del bloque** (`codigo_bloque_control.txt`):
 
@@ -355,15 +360,15 @@ end
 
 ---
 
-## 4) Bloque «Cinemática directa UR15»
+## 4. Bloque «Cinemática directa UR15»
 
 | | |
 |:--|:--|
-| **Función** | `[x, y, z] = cin_dir(q)` |
+| **Firma** | `[x, y, z] = cin_dir(q)` |
 | **Entrada** | `q` del integrador [rad] |
-| **Salidas** | Posición actual de la brida [m], que regresa al control y a las gráficas de error |
+| **Salidas** | Posición actual de la brida [m], realimentada al controlador y a las señales de error |
 
-Multiplica las seis matrices de Denavit–Hartenberg del UR15.
+El bloque evalúa el producto de las seis transformaciones homogéneas de Denavit–Hartenberg del UR15.
 
 **Código del bloque** (`codigo_bloque_cd.txt`):
 
@@ -426,15 +431,15 @@ z = CD_UR15(3,4);
 
 ---
 
-## 5) Bloque «Mover robot RoboDK UR15»
+## 5. Bloque «Mover robot RoboDK UR15»
 
 | | |
 |:--|:--|
-| **Función** | `q_robot1 = Mover_UR15(q)` |
+| **Firma** | `q_robot1 = Mover_UR15(q)` |
 | **Entrada** | `q` del integrador [rad] |
-| **Salida** | `q_robot1`: las mismas articulaciones en grados (para el *Display*) |
+| **Salida** | `q_robot1`: posiciones articulares en grados (visualización en *Display*) |
 
-Convierte $$q$$ a grados y lo manda a RoboDK. La primera vez agrega la carpeta del modelo al path.
+El bloque convierte $$q$$ a grados y lo transmite a RoboDK. En su primera ejecución agrega el directorio del modelo al *path*.
 
 **Código del bloque** (`codigo_bloque_mover.txt`):
 
@@ -463,7 +468,11 @@ RoboDK_moveRobot_UR15(joints_r1)
 q_robot1=joints_r1;
 ```
 
-El bloque llama a `RoboDK_moveRobot_UR15.m`. Esta función usa `setJoints`, que es instantáneo y no bloquea, en lugar de `MoveJ`. Envía como máximo unas 50 veces por segundo y se reconecta sola si RoboDK cerró la conexión:
+La transmisión se delega en `RoboDK_moveRobot_UR15.m`, con las siguientes características:
+
+- emplea `setJoints` (asignación inmediata, no bloqueante) en lugar de `MoveJ`;
+- limita la tasa de envío a ≈ 50 Hz;
+- restablece automáticamente la conexión si RoboDK la cierra.
 
 ```matlab
 function RoboDK_moveRobot_UR15(q)
@@ -497,21 +506,23 @@ end
 
 ---
 
-## 6) Funciones de MATLAB que usan los bloques
+## 6. Funciones auxiliares de MATLAB
 
-### `RoboDK_escena_UR15.m`: la escena
+### 6.1 `RoboDK_escena_UR15.m`: gestor de la escena
 
-Simulink solo calcula **cuándo** agarrar y soltar; esta función hace que se vea en RoboDK. Es una máquina de estados que actúa solo cuando el estado cambia:
+Simulink determina **cuándo** se sujeta y se libera un objeto; esta función materializa esos eventos en RoboDK. Se trata de una máquina de estados que actúa únicamente en las transiciones.
+
+**Tabla 2.** Estados del gestor de escena.
 
 | Estado | Acción en RoboDK |
 |:--:|:--|
-| −1 | Reinicio: objetos a su lugar, pinza abierta, comando pendiente descartado |
-| 0 | Consulta: devuelve qué objeto tiene la persona en la mano |
-| 1 | Inicia una entrega: la persona deja a un lado lo que tenía, se repone la fruta pedida, abre la pinza |
-| 2 | Agarra: cierra los dedos a la medida del objeto y lo cuelga de la pinza, centrado entre los dedos |
-| 3 | Suelta en la mano: el objeto queda apoyado en la palma |
-| 4 | Suelta en el bote: el objeto cae al fondo |
-| 5 | Inicia un ciclo de basura: abre la pinza |
+| −1 | Reinicio: objetos en posición nominal, pinza abierta y comando pendiente descartado |
+| 0 | Consulta: devuelve el objeto que sostiene el operador |
+| 1 | Inicio de entrega: reubicación del objeto previo, reposición del objeto solicitado y apertura de la pinza |
+| 2 | Sujeción: cierre de los dedos según el objeto y vinculación del objeto a la herramienta, centrado entre los dedos |
+| 3 | Liberación en la palma |
+| 4 | Liberación en el contenedor |
+| 5 | Inicio de retirada: apertura de la pinza |
 
 ```matlab
 function fm = RoboDK_escena_UR15(estado, fruta)
@@ -612,9 +623,9 @@ if d2.Valid(), d2.setPose(transl(0, -(g + 6), 0) * rotz(pi)); end
 end
 ```
 
-### `leer_comando_voz.m`: el buzón de la HMI
+### 6.2 `leer_comando_voz.m`: recepción de comandos
 
-Lee el comando sin bloquear y escribe el latido para la HMI. El detalle del protocolo está en [Control por voz en Python]({{ '/06-voz-python/' | relative_url }}).
+La función lee el comando de forma no bloqueante y emite el latido hacia la interfaz. El protocolo se describe en [Control por voz en Python]({{ '/06-voz-python/' | relative_url }}).
 
 ```matlab
 function cmd = leer_comando_voz(descartar)
@@ -665,28 +676,28 @@ end
 
 ---
 
-## 7) Gráficas de Simulink
+## 7. Gráficas de Simulink
 
-Las seis gráficas del modelo comparan la posición del robot, que sale de la cinemática directa, con la deseada, y muestran el error en cada eje.
+Los seis *Scopes* del modelo comparan la posición de la brida, obtenida por cinemática directa, con la referencia, y registran el error en cada eje.
 
-### Robot en HOME (capturas de los Scopes)
+### 7.1 Robot en reposo en HOME (capturas de Simulink)
 
 | | |
 |:--:|:--:|
 | [![Convergencia x]({{ '/assets/img/simulink/scopes/convergencia-x.png' | relative_url }})]({{ '/assets/img/simulink/scopes/convergencia-x.png' | relative_url }}) | [![Error x]({{ '/assets/img/simulink/scopes/error-x.png' | relative_url }})]({{ '/assets/img/simulink/scopes/error-x.png' | relative_url }}) |
-| **Convergencia x:** x = xd = 0.6525 m | **Error x:** ≈ −6.8 × 10⁻¹⁵ m |
+| (a) Convergencia en x: $$x=x_d=0.6525$$ m | (b) Error en x: $$\approx-6.8\times10^{-15}$$ m |
 | [![Convergencia y]({{ '/assets/img/simulink/scopes/convergencia-y.png' | relative_url }})]({{ '/assets/img/simulink/scopes/convergencia-y.png' | relative_url }}) | [![Error y]({{ '/assets/img/simulink/scopes/error-y.png' | relative_url }})]({{ '/assets/img/simulink/scopes/error-y.png' | relative_url }}) |
-| **Convergencia y:** y = yd = −0.1824 m (las dos curvas se enciman) | **Error y:** 0 |
+| (c) Convergencia en y: $$y=y_d=-0.1824$$ m (curvas superpuestas) | (d) Error en y: 0 |
 | [![Convergencia z]({{ '/assets/img/simulink/scopes/convergencia-z.png' | relative_url }})]({{ '/assets/img/simulink/scopes/convergencia-z.png' | relative_url }}) | [![Error z]({{ '/assets/img/simulink/scopes/error-z.png' | relative_url }})]({{ '/assets/img/simulink/scopes/error-z.png' | relative_url }}) |
-| **Convergencia z:** z = zd = 0.7227 m | **Error z:** ≈ 1.9 × 10⁻¹⁵ m |
+| (e) Convergencia en z: $$z=z_d=0.7227$$ m | (f) Error en z: $$\approx1.9\times10^{-15}$$ m |
 
-**Figura 3:** Scopes de Simulink con el robot esperando un comando en HOME. La posición coincide con la deseada hasta la precisión numérica de MATLAB (10⁻¹⁵ m): la condición inicial del integrador, `[0 −90 −90 −90 90 180]°`, coincide exactamente con P0 del bloque de trayectorias.
+**Figura 3.** Señales de los *Scopes* con el manipulador en reposo. La posición coincide con la referencia hasta la precisión de punto flotante ($$10^{-15}$$ m), lo que confirma la consistencia entre la condición inicial del integrador y el punto $$P_0$$ del planificador.
 
-### Durante una entrega (réplica del lazo)
+### 7.2 Respuesta durante una entrega (réplica numérica del lazo)
 
 [![Convergencia durante una entrega]({{ '/assets/img/simulink/scopes/replica-entrega-manzana.png' | relative_url }})]({{ '/assets/img/simulink/scopes/replica-entrega-manzana.png' | relative_url }})
 
-**Figura 4:** Mismas seis señales durante la entrega de la manzana, de la réplica del lazo en Python (misma ley de control, `ode1` y paso de 8 ms). El robot sigue la trayectoria con un error máximo de 2.2 mm en x, 5.5 mm en y y 6.2 mm en z, en los tramos de mayor aceleración; en las esperas y al llegar a HOME el error vuelve a cero.
+**Figura 4.** Las mismas seis señales durante la entrega de la manzana, obtenidas con la réplica del lazo en Python (misma ley de control, integración de Euler y paso de 8 ms). El error máximo es de 2.2 mm en x, 5.5 mm en y y 6.2 mm en z, en los tramos de mayor aceleración, y se anula en los intervalos de permanencia y en HOME.
 
 {: .note }
-> Parte del error durante el movimiento viene de que $$\dot X_d$$ se obtiene con bloques *Derivative* (diferencia hacia atrás de una señal discreta), que va un paso atrasada. Con `Kx = Ky = Kz = 1` el error se corrige en menos de un segundo; subir las ganancias lo reduce, a cambio de velocidades articulares más altas.
+> Una componente del error transitorio se debe a que $$\dot X_d$$ se obtiene con bloques *Derivative* (diferencia regresiva de una señal discreta), lo que introduce un retardo de un periodo de muestreo. Con $$K_x=K_y=K_z=1$$, el error se corrige en menos de un segundo. Ganancias mayores lo reducen, a costa de velocidades articulares más elevadas.

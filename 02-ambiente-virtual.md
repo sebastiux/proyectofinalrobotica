@@ -3,129 +3,132 @@ layout: default
 title: Ambiente virtual
 nav_order: 3
 stl_viewer: true
+math: true
 ---
 
-# Ambiente virtual en RoboDK
+# Construcción del ambiente virtual
 
-La escena se construyó **por código**: un solo script (`crear_escenario_UR15.m`) arma toda la estación en RoboDK a partir de modelos 3D preparados en Python. Esta página cuenta cómo se llegó a esa escena y qué problemas hubo que resolver en el camino.
+La estación se ensambla de forma programática: el script `crear_escenario_UR15.m` construye la escena completa en RoboDK a partir de modelos tridimensionales preprocesados en Python. Esta sección describe la evolución del escenario, la cadena de procesamiento geométrico y las correcciones que fueron necesarias.
 
 ---
 
-## 1) Evolución de la escena
-
-La escena cambió cuatro veces conforme se definía el escenario de interacción:
+## 1. Evolución del escenario
 
 | | |
 |:--:|:--:|
 | [![v1]({{ '/assets/img/robodk/evolucion-1-cubos.png' | relative_url }})]({{ '/assets/img/robodk/evolucion-1-cubos.png' | relative_url }}) | [![v2]({{ '/assets/img/robodk/evolucion-2-frutas.png' | relative_url }})]({{ '/assets/img/robodk/evolucion-2-frutas.png' | relative_url }}) |
-| **1. Mesa y 3 cubos de colores.** Primer pick and place por voz: el comando elegía el cubo. | **2. Persona y frutas generadas por código.** El robot ya entrega en la mano, pero las piezas son primitivas. |
+| (a) Mesa y tres cubos: tarea de *pick and place* seleccionada por voz. | (b) Operador y objetos generados por primitivas: primera tarea de entrega en la mano. |
 | [![v3]({{ '/assets/img/robodk/evolucion-3-glb-sin-color.png' | relative_url }})]({{ '/assets/img/robodk/evolucion-3-glb-sin-color.png' | relative_url }}) | [![v4]({{ '/assets/img/robodk/escena-final.png' | relative_url }})]({{ '/assets/img/robodk/escena-final.png' | relative_url }}) |
-| **3. Modelos reales de Sketchfab (.glb).** RoboDK no mostró sus texturas: todo salió blanco y la botella y el bote, invisibles. | **4. Escena final.** Cada modelo dividido en piezas de color, persona reposada para recibir, bote del lado libre. |
+| (c) Modelos glTF importados directamente: RoboDK omite las texturas y los materiales translúcidos se vuelven invisibles. | (d) Escena final: modelos segmentados por color, operador en postura de recepción y contenedor reubicado. |
 
-**Figura 1:** Evolución de la escena en RoboDK.
+**Figura 1.** Iteraciones sucesivas de la escena en RoboDK.
 
 ---
 
-## 2) Proceso de generación
+## 2. Cadena de procesamiento geométrico
 
 ```mermaid
 flowchart LR
-    A["7 modelos .glb<br/>de Sketchfab"] --> B["Conversión<br/>Y-up → Z-up<br/>metros → mm"]
-    B --> C["Escala real<br/>y origen en la base<br/>de cada objeto"]
-    C --> D["Persona:<br/>IK de 2 eslabones<br/>+ skinning"]
-    D --> E["Color por cara<br/>(muestreo de textura)<br/>+ k-means"]
+    A["7 modelos glTF<br/>(Sketchfab)"] --> B["Cambio de base<br/>Y-up → Z-up<br/>m → mm"]
+    B --> C["Escalamiento real<br/>y origen en la base<br/>del objeto"]
+    C --> D["Operador:<br/>IK de 2 eslabones<br/>+ skinning DQS"]
+    D --> E["Color por cara<br/>(muestreo UV)<br/>+ k-means"]
     C --> E
-    E --> F["Decimación de<br/>la superficie completa"]
+    E --> F["Decimación<br/>global (QEM)"]
     F --> G["Piezas STL<br/>+ partes.json"]
     G --> H["crear_escenario_UR15.m<br/>(API de RoboDK)"]
 ```
 
-**Figura 2:** De los modelos descargados a la estación de RoboDK. Los pasos en Python usan `trimesh`, `numpy`, `scipy` y `fast_simplification`.
+**Figura 2.** Cadena de procesamiento desde los modelos fuente hasta la estación en RoboDK. Las etapas intermedias se implementaron en Python con `trimesh`, `numpy`, `scipy` y `fast_simplification`.
 
-### 2.1 Modelos de partida
+### 2.1 Modelos fuente y normalización
 
-Siete modelos `.glb` descargados de Sketchfab, con licencia y autor (créditos completos en la [sección 5](#5-créditos-de-los-modelos)):
+Se emplearon siete modelos en formato glTF binario (`.glb`), cuyos créditos se listan en la [sección 5](#5-créditos-de-los-modelos).
 
-| Modelo | Uso en la escena | Ajuste |
+**Tabla 1.** Modelos fuente y ajustes aplicados.
+
+| Modelo | Función en la escena | Ajuste |
 |:--|:--|:--|
-| Table | Escritorio (cubierta a 0.75 m, igual que el pedestal) | Escala real y colocado junto al robot |
-| Wladimir P. | Persona "caracterizada como rusa" | Reposada con la palma hacia arriba |
-| Banana, Apple, Orange | Frutas | Escala real (plátano 19.6 cm, manzana 8 cm, naranja 7.4 cm) |
-| Ruski Standard vodka | Botella | 29 cm de alto; vidrio semitransparente |
-| Trash Can | Bote de basura | 45 cm de alto |
+| Table | Superficie de trabajo (cubierta a 0.75 m) | Escalamiento y posicionamiento contiguo a la base |
+| Wladimir P. | Operador humano | Modificación de postura (sección 2.2) |
+| Banana, Apple, Orange | Objetos manipulables | Dimensiones reales: 196, 80 y 74 mm |
+| Ruski Standard vodka | Objeto manipulable | 290 mm de altura; vidrio semitransparente |
+| Trash Can | Contenedor | 450 mm de altura |
 
-Cada modelo se pasó de **Y arriba** (glTF) a **Z arriba** (RoboDK) y de metros a **milímetros**. Las frutas y la botella llevan el origen **en el centro de su base**: así, poner un objeto sobre la mesa o en la palma es solo un `transl(x, y, z)`.
+Todas las geometrías se transformaron de la convención *Y-up* de glTF a la convención *Z-up* de RoboDK y de metros a milímetros. El origen de los objetos manipulables se ubicó en el centro de su base, de modo que su colocación sobre la cubierta o sobre la palma se reduce a una traslación pura.
 
-### 2.2 Reposar a la persona
+### 2.2 Modificación de la postura del operador
 
-El modelo venía en **pose T** (brazos extendidos a los lados). Para que pudiera recibir objetos se le cambió la pose con su propio esqueleto:
+El modelo del operador se distribuye en postura T. Para obtener la postura de recepción se modificó su esqueleto mediante el siguiente procedimiento:
 
-1. **Brazo derecho al frente:** una cinemática inversa de 2 eslabones (hombro–codo–palma) coloca el centro de la palma 36 cm al frente del hombro, con el codo hacia abajo.
-2. **Palma hacia arriba:** se gira la mano sobre el eje del antebrazo hasta que la normal de la palma apunta a +z. Se prueban 73 ángulos y se elige el mejor.
-3. **Mano plana:** la mano se alinea horizontal con el antebrazo.
-4. **Brazo izquierdo abajo**, a un costado del cuerpo.
-5. **Skinning:** cada vértice de la malla se mueve con los huesos a los que está pegado, según sus pesos.
+1. **Brazo derecho.** Cinemática inversa analítica de dos eslabones (hombro–codo–centro de la palma) para ubicar la palma 0.36 m delante del hombro, con el codo hacia abajo.
+2. **Supinación.** Rotación de la mano sobre el eje del antebrazo; se evaluaron 73 ángulos y se eligió el que maximiza la componente vertical de la normal de la palma.
+3. **Alineación de la mano** con el antebrazo en el plano horizontal.
+4. **Brazo izquierdo** en aducción a lo largo del cuerpo.
+5. **Deformación de la malla** (*skinning*) según los pesos de cada vértice respecto a los huesos.
 
 [![Pose de la persona]({{ '/assets/img/ambiente/humano-pose.png' | relative_url }})]({{ '/assets/img/ambiente/humano-pose.png' | relative_url }})
 
-**Figura 3:** Modelo original en pose T (izquierda) y reposado para recibir objetos (derecha).
+**Figura 3.** Modelo en postura T original (izquierda) y en postura de recepción (derecha).
 
-#### Problema: la manga del antebrazo se estrangulaba
+#### Corrección del colapso volumétrico del antebrazo
 
-Girar la palma requiere **180°** sobre el antebrazo. En la primera versión ese giro se aplicaba de golpe a un solo hueso y la malla se deformaba con *linear blend skinning* (LBS), que promedia matrices. Con 180° el promedio colapsa los vértices de la transición: la manga se veía como una tira delgada (radio de 2 cm en lugar de 5 cm).
+La supinación requiere una rotación de 180° sobre el eje del antebrazo. En la primera implementación, esa rotación se aplicó a un único hueso y la malla se deformó por *linear blend skinning* (LBS). LBS interpola linealmente matrices de transformación, y para rotaciones cercanas a 180° la interpolación colapsa los vértices de la zona de transición (efecto conocido como *candy-wrapper*). El radio de la manga se redujo de ≈ 5 cm a ≈ 2 cm.
 
-La corrección tuvo dos partes:
+La corrección consistió en:
 
-- **Repartir el giro** entre los tres huesos de torsión del antebrazo (`RightForeArm1`, `RightForeArm2`, `RightHand`), 60° cada uno, como ocurre en la pronación real.
-- **Skinning con cuaterniones duales (DQS)** en lugar de LBS: mezcla rotaciones en vez de matrices, así que conserva el volumen al girar.
+- **Distribuir la torsión** entre los tres huesos del antebrazo (`RightForeArm1`, `RightForeArm2`, `RightHand`), 60° en cada uno, de forma análoga a la pronosupinación anatómica.
+- **Sustituir LBS por skinning con cuaterniones duales (DQS)** [Kavan et al., 2007], que interpola transformaciones rígidas y preserva el volumen.
 
 [![Antebrazo antes y después]({{ '/assets/img/ambiente/antebrazo-antes-despues.png' | relative_url }})]({{ '/assets/img/ambiente/antebrazo-antes-despues.png' | relative_url }})
 
-**Figura 4:** Radio de la manga a lo largo del antebrazo antes y después de la corrección, y cómo se veía en cada caso.
+**Figura 4.** Radio de la manga a lo largo del antebrazo antes y después de la corrección, y su apariencia en cada caso.
 
-### 2.3 Color: de texturas a piezas
+### 2.3 Segmentación cromática
 
-RoboDK **no muestra las texturas** de los `.glb` (figura 1, panel 3), pero sí respeta el color que se le asigna a cada objeto con `setColor`. Por eso cada modelo se dividió en **piezas de un solo color**:
+RoboDK no representa las texturas de los modelos glTF (figura 1c), pero sí respeta el color asignado a cada objeto mediante `setColor`. Por ello, cada modelo se segmentó en piezas monocromáticas:
 
-1. Se muestrea la textura en la coordenada UV del centro de cada cara.
-2. Los colores de todas las caras se agrupan con **k-means** en *k* colores (*k* = 2 a 7 según el modelo).
-3. Un **filtro de mayoría entre caras vecinas** (3 pasadas) quita los puntos sueltos de otro color.
-4. Cada grupo se exporta como un STL con su color en `partes.json`.
+1. **Muestreo** de la textura en la coordenada UV del baricentro de cada cara.
+2. **Agrupamiento** de los colores por *k-means*, con *k* entre 2 y 7 según el modelo.
+3. **Filtro de mayoría** sobre la vecindad de cada cara (tres pasadas), para eliminar regiones espurias.
+4. **Exportación** de cada grupo como STL, con su color registrado en `partes.json`.
 
-En las frutas se usó una paleta realista ordenada por brillo, porque el color promedio de la textura salía apagado. La botella se dividió por material: vidrio al 55 % de opacidad, etiqueta y tapa.
+En las frutas se aplicó una paleta ordenada por luminancia, porque el color medio de la textura resultaba desaturado. La botella se segmentó por material: vidrio (opacidad 0.55), etiqueta y tapa.
 
 [![Modelos por piezas de color]({{ '/assets/img/ambiente/modelos-piezas-color.png' | relative_url }})]({{ '/assets/img/ambiente/modelos-piezas-color.png' | relative_url }})
 
-**Figura 5:** Los siete modelos ya divididos en piezas de color, tal como se cargan en RoboDK.
+**Figura 5.** Modelos segmentados por color, en la forma en que se cargan en RoboDK.
 
-### 2.4 Reducción de triángulos
+### 2.4 Reducción de la complejidad geométrica
 
-La escena original pasaba de un millón de triángulos (solo la manzana tenía 775 mil). RoboDK vuelve a dibujar la escena en cada `setJoints`, así que una escena pesada hace lenta la simulación. Se redujo con decimación por error cuadrático (`fast_simplification`):
+La escena original superaba el millón de triángulos; la manzana por sí sola contenía 775 000. RoboDK redibuja la escena en cada actualización articular, lo que degradaba la simulación por debajo del tiempo real. La geometría se redujo mediante decimación por métrica de error cuadrático (QEM) [Garland y Heckbert, 1997].
 
-| Modelo | Piezas | Triángulos finales |
+**Tabla 2.** Complejidad geométrica final por modelo.
+
+| Modelo | Piezas | Triángulos |
 |:--|:--:|--:|
-| Persona | 7 | 29 999 |
+| Operador | 7 | 29 999 |
 | Botella | 3 | 3 806 |
 | Manzana | 3 | 3 000 |
 | Plátano | 3 | 2 500 |
 | Escritorio | 3 | 2 032 |
-| Bote | 2 | 1 070 |
+| Contenedor | 2 | 1 070 |
 | Naranja | 2 | 1 002 |
 | **Total** | **23** | **≈ 43 400** |
 
 {: .note }
-> La primera reducción se hizo **pieza por pieza** y abrió huecos entre colores; en la persona se perdieron las puntas de los dedos y partes de la cara. La versión final reduce **toda la superficie a la vez** y después reparte las caras entre los colores con un KD-tree sobre la malla original: no quedan huecos y ninguna zona se desvía más de 1 cm (6 mm en la mano).
+> La decimación independiente de cada pieza generó discontinuidades en las fronteras entre colores y la pérdida de detalles finos (falanges distales y rasgos faciales). La versión final decima la superficie completa y, después, reasigna cada cara a su color por voto mayoritario de sus vecinos más cercanos en la malla original (KD-tree). Así se preserva la continuidad, con una desviación máxima de 10 mm (6 mm en la mano).
 
-### 2.5 Armado en RoboDK
+### 2.5 Ensamble de la estación
 
-`crear_escenario_UR15.m` arma la estación con la API de RoboDK para MATLAB:
+`crear_escenario_UR15.m` ejecuta, mediante la API de RoboDK para MATLAB, las siguientes operaciones:
 
-- Borra los objetos de versiones anteriores (se puede correr varias veces).
-- Coloca la base del UR15 a 750 mm sobre un pedestal generado por código.
-- Agrega la **pinza** como herramienta (`AddTool`), con su cuerpo y dos dedos que `RoboDK_escena_UR15` abre y cierra.
-- Carga cada modelo con `modelo_color`: la pieza más grande es el objeto principal y las demás cuelgan de ella, así que al mover el objeto se mueven todas.
-- Las frutas y la botella cuelgan de `UR15 Base`; el escritorio, la persona y el bote quedan en coordenadas de la estación.
-- Lleva el robot a HOME `[0 −90 −90 −90 90 180]°`, la misma condición inicial del integrador de Simulink.
+- Elimina los objetos de ejecuciones previas (el script es idempotente).
+- Posiciona la base del UR15 a 750 mm sobre un pedestal generado programáticamente.
+- Define la **pinza** como herramienta (`AddTool`), compuesta por un cuerpo y dos dedos accionados por `RoboDK_escena_UR15`.
+- Carga cada modelo con `modelo_color`: la pieza de mayor tamaño actúa como objeto principal y las demás se vinculan jerárquicamente a ella.
+- Vincula los objetos manipulables a `UR15 Base`; el escritorio, el operador y el contenedor se definen en coordenadas de la estación.
+- Lleva el robot a HOME, $$[0,\,-90,\,-90,\,-90,\,90,\,180]^\circ$$, que coincide con la condición inicial del integrador de Simulink.
 
 ```matlab
 function principal = modelo_color(RDK, carpeta, partes, padre, nombre, pose)
@@ -141,29 +144,27 @@ end
 
 ---
 
-## 3) Escena en 3D
+## 3. Visualización tridimensional
 
-Arrastra para girar y usa la rueda para acercar. Son los mismos STL de color que carga RoboDK. El UR15 es un **esquema aproximado** en HOME (cilindros sobre los ejes DH), porque el modelo del robot es de la biblioteca de RoboDK.
+El visor emplea las mismas geometrías STL que carga RoboDK. El manipulador se representa de forma **esquemática** en HOME, con cilindros sobre los ejes de Denavit–Hartenberg, porque su modelo pertenece a la biblioteca de RoboDK.
 
 <div class="stl-viewer stl-viewer--tall" data-assembly="{{ '/assets/stl/escena/escena.json' | relative_url }}" data-base="{{ '/assets/stl/escena/' | relative_url }}"></div>
 
-**Figura 6:** Escena completa en coordenadas de la estación [mm].
+**Figura 6.** Escena completa en coordenadas de la estación [mm]. Arrastrar para rotar; rueda para acercar.
 
 ---
 
-## 4) Reiniciar el ambiente
+## 4. Restablecimiento del ambiente
 
-Durante las pruebas los objetos quedan en la mano, en el bote o a un lado del escritorio. Para volver al inicio:
+1. Detener la simulación en Simulink.
+2. Ejecutar `reset_ambiente_UR15`. La función reinicia las variables persistentes, restituye los objetos a su posición nominal, abre la pinza, descarta el comando pendiente y lleva el robot a HOME.
+3. Si se modificaron los modelos, ejecutar de nuevo `crear_escenario_UR15`.
 
-1. Detén Simulink.
-2. Corre `reset_ambiente_UR15` en MATLAB: limpia las variables persistentes, regresa los objetos a su lugar, abre la pinza, borra el comando pendiente y lleva el robot a HOME.
-3. Si cambiaste modelos o la escena se ve mal, corre de nuevo `crear_escenario_UR15`.
-
-Al arrancar, el bloque de trayectorias de Simulink también hace un reset de la escena (`RoboDK_escena_UR15(-1, 1)`), así que cada simulación empieza con los objetos en su lugar.
+El bloque de planificación de trayectorias invoca `RoboDK_escena_UR15(-1, 1)` en su primera ejecución, de modo que cada simulación inicia desde el estado nominal de la escena.
 
 ---
 
-## 5) Créditos de los modelos
+## 5. Créditos de los modelos
 
 | Modelo | Autor | Licencia |
 |:--|:--|:--|
@@ -175,4 +176,4 @@ Al arrancar, el bloque de trayectorias de Simulink también hace un reset de la 
 | [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) | Yury Misiyuk | CC BY 4.0 |
 | [Wladimir P.](https://sketchfab.com/3d-models/wladimir-p-2c7fdb9d20cd4c9199b17d4d32bee268) | jamray747 | CC BY 4.0 |
 
-Los modelos se modificaron (escala, pose, división por color y reducción de triángulos). La pinza y el pedestal se generaron por código.
+Los modelos se modificaron en escala, postura, segmentación cromática y resolución. La pinza y el pedestal se generaron programáticamente.
