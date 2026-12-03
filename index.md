@@ -54,7 +54,7 @@ El tema central es la **interacción humano-robot (HRI)**: el robot trabaja junt
 Tres programas corren a la vez en la misma computadora y se comunican por archivos de texto y por la API de RoboDK:
 
 ```mermaid
-flowchart LR
+flowchart TB
     P(["Persona<br/>(habla en ruso)"]) -->|micrófono| H
     subgraph PY["Python · hmi_voz.py"]
         H["HMI tkinter<br/>Vosk offline<br/>gramática cerrada"]

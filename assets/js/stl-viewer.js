@@ -71,7 +71,7 @@ function createScene(container) {
   return { scene, camera, controls };
 }
 
-function frame(ctx, object, grid = true) {
+function frame(ctx, object, grid = true, view = [0.9, -1.3, 0.8]) {
   const box = new THREE.Box3().setFromObject(object);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
@@ -88,7 +88,7 @@ function frame(ctx, object, grid = true) {
   }
 
   const dist = radius / Math.sin((ctx.camera.fov * Math.PI) / 360) * 1.05;
-  ctx.camera.position.copy(center).add(new THREE.Vector3(0.9, -1.3, 0.8).normalize().multiplyScalar(dist));
+  ctx.camera.position.copy(center).add(new THREE.Vector3(...view).normalize().multiplyScalar(dist));
   ctx.camera.near = dist / 100;
   ctx.camera.far = dist * 20;
   ctx.camera.updateProjectionMatrix();
@@ -172,7 +172,7 @@ async function initAssembly(container) {
 
   // Encuadra con una separación parcial para que al separar las piezas sigan en pantalla.
   setExplode(0.8);
-  frame(ctx, group);
+  frame(ctx, group, true, spec.view || [0.9, -1.3, 0.8]);   // "view": dirección de la cámara en el JSON
   setExplode(0);
 
   const legend = document.createElement('ul');
