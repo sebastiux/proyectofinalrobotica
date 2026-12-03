@@ -1,4 +1,12 @@
 function dq=robot(t,q,xd,yd,zd,dxd,dyd,dzd,Kx,Ky,Kz, xrobot, yrobot, zrobot)
+%% CONTROL CINEMÁTICO = MÉTODO 2 DE CINEMÁTICA INVERSA: CI DIFERENCIAL
+% (control de velocidad resuelto). En lugar de calcular los ángulos de golpe, en cada
+% paso convierte la velocidad deseada de la pinza en velocidades articulares:
+%     dq = pinv(Ja) * [ dXd - K*(X - Xd) ;  -Ko*(sigma - sigmad) ]
+% y el integrador acumula q = integral(dq). Ja = [J (posición 3x6); Jo (orientación 3x6)].
+% Orientación: Jo mantiene la pinza hacia abajo (la familia de R1) con la muñeca
+% plegada hacia la base. El MÉTODO 1 (CI geométrica con R1 y R2) está en el bloque
+% "Cinemática inversa UR15".
 dq=zeros(6,1);
 
 th1=q(1);  

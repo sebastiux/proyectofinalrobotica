@@ -11,6 +11,9 @@ function [xd,yd,zd]=Trayectorias_deseadas(t)
 %   1 = Polinomio quíntico  s(t) = c0 + c1 t + ... + c5 t^5  (pos., vel. y acel. cero en extremos)
 %   2 = Perfil trapezoidal LSPB (acelera - velocidad constante - frena)
 % Reloj discreto (8 ms). Stop Time = inf. Pacing = tiempo real.
+% Orientación: el control cinemático mantiene la pinza hacia abajo (R1) en todos los tramos.
+% La CI geométrica con las dos orientaciones (R1 y R2) se calcula en el bloque
+% "Cinemática inversa UR15" y en entrega_CI_UR15.m.
 coder.extrinsic('leer_comando_voz', 'RoboDK_escena_UR15');
 coder.extrinsic('addpath', 'fileparts', 'get_param');
 
@@ -35,9 +38,9 @@ xM  = 0.75;  yM = 0.357;          % mano de la persona
 zP  = 0.299;                      % superficie de la palma
 xB  = 0.10;  yB = 0.75;  zB = 0.0;    % sobre el bote de basura (lado libre, sin cruzar el escritorio)
 Rs  = 0.08;  nv = 1.5;            % espiral del borracho: radio inicial [m] y vueltas
-Tent = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 1.2];       % entrega: 6.7 s
-Tbas = [1.2 0.6 0.25 0.6 1.4 0.6 0.25 0.6 2.4];       % basura:  7.9 s
-Tv   = [2.4 1.2 0.3 1.2 3.0 3.0 1.2 0.3 1.2 2.4];     % vodka:  16.2 s (lento, con espiral)
+Tent = [1.8 0.9 0.4 0.9 2.1 0.9 0.4 0.9 1.8];         % entrega: 10.1 s
+Tbas = [1.8 0.9 0.4 0.9 2.1 0.9 0.4 0.9 3.6];         % basura:  11.9 s
+Tv   = [3.0 1.5 0.4 1.5 3.8 3.8 1.5 0.4 1.5 3.0];     % vodka:  20.4 s (lento, con espiral)
 
 % 1) Esperando en HOME: revisa si llegó un comando de voz
 if ocupado == 0

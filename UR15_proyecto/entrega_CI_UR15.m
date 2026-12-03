@@ -64,7 +64,7 @@ while true
         P  = [P_home;  xV yV zAV;  xV yV zG;  xV yV zG;  xV yV zAV;
               xM yM-Rs zH+0.20;  xM yM zH+0.12;               % espiral que se cierra sobre la mano
               xM yM zH;  xM yM zH;  xM yM zH+0.12;  P_home];
-        Tseg = [2.4 1.2 0.3 1.2 3.0 3.0 1.2 0.3 1.2 2.4];
+        Tseg = [3.0 1.5 0.4 1.5 3.8 3.8 1.5 0.4 1.5 3.0];
         tambalea = [1 0 0 0 1 2 0 0 0 1];                     % 1 tambaleo | 2 espiral
         nom  = {'HOME','Sobre botella','Agarre','','Sube','Inicio espiral','Sobre la mano','Entrega','','Sube','HOME'};
         t_log = [];  q_log = [];  t0 = 0;  q_ini = Q_home;
@@ -92,7 +92,7 @@ while true
             P  = [P_home;  xM yM zH+0.12;  xM yM zH;  xM yM zH+0.12;
                   xB yB zA;  xB yB zB;  xB yB zA;  P_home];
             Rw = {R1, R1, R1, R1, R1, R1, R1, R1};
-            Tseg = [1.2 0.6 0.6 1.6 0.6 0.6 2.4];
+            Tseg = [1.8 0.9 0.9 2.4 0.9 0.9 3.6];
             nom  = {'HOME','Sobre la mano','Toma de la mano','Sube','Sobre el bote','Suelta','Sube','HOME'};
             k_agarra = 2;  k_suelta = 5;  est_suelta = 4;
         else
@@ -109,7 +109,7 @@ while true
                   Pa;  Pe;  Pa;                                           % entrega (R2)
                   P_home];
             Rw = {R1, R1, R1, R1, R2, R2, R2, R1};
-            Tseg = [1.2 0.7 0.7 2.0 0.6 0.6 2.4];
+            Tseg = [1.8 1.05 1.05 3.0 0.9 0.9 3.6];
             nom  = {'HOME','Aprox. fruta','Agarre','Sube','Frente a la mano','Entrega','Retira','HOME'};
             k_agarra = 2;  k_suelta = 5;  est_suelta = 3;
         end

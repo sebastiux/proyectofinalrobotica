@@ -259,40 +259,149 @@ Entre puntos de paso hay dos opciones:
 q = ci_UR15(Ra, Pa + (Pb - Pa)*s, q_prev);       % línea recta cartesiana + CI
 ```
 
-**Bloque *Cinemática inversa UR15* (Simulink).** En cada paso recibe la posición deseada y los ángulos del integrador. Resuelve la CI geométrica con la orientación actual y muestra en un *Display* la solución y su diferencia con el integrador:
+**Bloque *Cinemática inversa UR15* (Simulink).** El bloque contiene la CI geométrica escrita en su propio código (función local `ci_geometrica`). En cada paso la evalúa con **R1** y con **R2** sobre la posición deseada, y la compara con la **CI diferencial** del control (los ángulos del integrador). El resultado aparece en un *Display* de 3×7: fila 1 = método 1 con R1, fila 2 = método 1 con R2, fila 3 = método 2.
 
 ```matlab
-function q_ci = Cinematica_Inversa_UR15(u)
-%% Cinemática inversa geométrica dentro del Simulink (verificación en línea)
-% u    = [xd; yd; zd; q1; ...; q6]  -> posición deseada y ángulos del integrador
-% q_ci = [q1 ... q6 de la CI en grados,  error máximo |q_CI - q_integrador| en grados]
-% Orientación deseada R: la que tiene la pinza en este instante (CD de q), para comparar
-% la CI geométrica con el control cinemático en las mismas condiciones.
-coder.extrinsic('ci_UR15', 'cd_UR15', 'addpath', 'fileparts', 'get_param');
-persistent listo
-if isempty(listo)
-    listo = 1;
-    addpath(fileparts(get_param('Cntr_Cin_UR15_RoboDk', 'FileName')));  % carpeta del .slx al path
+function ci = Cinematica_Inversa_UR15(u)
+%% ===================== CINEMÁTICA INVERSA DEL UR15 =====================
+%  Se usan DOS MÉTODOS de cinemática inversa (CI):
+%
+%  MÉTODO 1 · CI GEOMÉTRICA (analítica, en forma cerrada) -> función local ci_geometrica
+%     Calcula q1..q6 de golpe a partir de la pose deseada (R, p).
+%     Rama elegida: hombro con raíz +, muñeca q5 > 0 (plegada hacia la base), codo arriba.
+%     Se evalúa con DOS ORIENTACIONES de la herramienta, R = [n o a]:
+%        R1 = pinza hacia abajo             a = ( 0,    0, -1   )  -> tomar y soltar objetos
+%        R2 = pinza inclinada 45° hacia +x   a = ( 0.71, 0, -0.71)  -> entregar en la mano
+%
+%  MÉTODO 2 · CI DIFERENCIAL (bloque "Control Cinemático"): es el que mueve al robot
+%     dq = pinv(Ja)*[dXd - K(X - Xd); -Ko(sigma - sigmad)]   y   q = integral de dq
+%
+%  Entrada  u  = [xd; yd; zd; q1; ...; q6]   (posición deseada y ángulos del integrador)
+%  Salida   ci = matriz 3x7 para el Display; cada fila = [q1 ... q6 en grados, verificación]
+%     fila 1 -> MÉTODO 1 con R1     verificación = error de la cinemática directa [mm]
+%     fila 2 -> MÉTODO 1 con R2     verificación = error de la cinemática directa [mm]
+%     fila 3 -> MÉTODO 2 (q del integrador)   verificación = diferencia máxima con el
+%               MÉTODO 1 resuelto con la orientación actual de la pinza [grados]
+%% ========================================================================
+
+%% Las dos orientaciones de la herramienta
+R1 = [0 1  0;                % n = (0, 1, 0)
+      1 0  0;                % o = (1, 0, 0)
+      0 0 -1];               % a = (0, 0, -1)   pinza hacia abajo
+c45 = sqrt(2)/2;
+R2 = [-c45 0  c45;           % n = (-0.71, 0, -0.71)
+        0  1   0;            % o = ( 0,    1,  0   )
+      -c45 0 -c45];          % a = ( 0.71, 0, -0.71)   pinza inclinada 45° hacia la mano
+
+pd = u(1:3);  pd = pd(:);    % posición deseada de la brida [m]
+q  = u(4:9);  q  = q(:);     % ángulos del integrador (método 2) [rad]
+
+persistent qp1 qp2           % solución anterior de cada orientación (continuidad)
+if isempty(qp1)
+    qp1 = q;  qp2 = q;
 end
-Xd = u(1:3);
-q  = u(4:9);
-T = zeros(4,4);
-T = cd_UR15(q);                  % pose actual de la brida (cinemática directa)
-R = T(1:3,1:3);                  % orientación R = [n o a]
-qci = zeros(6,1);
-qci = ci_UR15(R, Xd, q);         % CI geométrica (la misma función de entrega_CI_UR15.m)
-dq  = qci - q(:);
-err = max(abs(atan2(sin(dq), cos(dq))));   % diferencia angular CI vs integrador
-q_ci = [qci' * 180/pi, err * 180/pi];
+
+ci = nan(3,7);
+
+%% Fila 1: MÉTODO 1 (geométrica) con R1
+[qa, ok] = ci_geometrica(R1, pd, qp1);
+if ok
+    qp1 = qa;
+    T = cd_ur15(qa);
+    ci(1,:) = [qa' * 180/pi, 1000*norm(T(1:3,4) - pd)];
+end
+
+%% Fila 2: MÉTODO 1 (geométrica) con R2
+[qb, ok] = ci_geometrica(R2, pd, qp2);
+if ok
+    qp2 = qb;
+    T = cd_ur15(qb);
+    ci(2,:) = [qb' * 180/pi, 1000*norm(T(1:3,4) - pd)];
+end
+
+%% Fila 3: MÉTODO 2 (diferencial, integrador) comparado con el MÉTODO 1
+T = cd_ur15(q);                                  % orientación actual de la pinza
+[qc, ok] = ci_geometrica(T(1:3,1:3), pd, q);
+if ok
+    d = qc - q;
+    ci(3,:) = [q' * 180/pi, max(abs(atan2(sin(d), cos(d)))) * 180/pi];
+end
+end
+
+
+function [q, ok] = ci_geometrica(R, p, q_prev)
+%% MÉTODO 1: cinemática inversa geométrica del UR15 (igual que ci_UR15.m)
+% R = [n o a] orientación deseada, p = posición deseada de la brida [m]
+% q_prev = solución anterior: elige el ángulo equivalente más cercano (sin saltos de 360°)
+d1 = 0.2186;  d4 = 0.1824;  d5 = 0.1361;  d6 = 0.1434;   % parámetros DH del UR15 [m]
+a2 = -0.6475; a3 = -0.5164;
+q = zeros(6,1);  ok = false;
+
+nx = R(1,1); ox = R(1,2); ax = R(1,3); px = p(1);
+ny = R(2,1); oy = R(2,2); ay = R(2,3); py = p(2);
+                          az = R(3,3); pz = p(3);
+
+% 1) q1: vista superior -> centro de la muñeca (p - d6*a) y desfase lateral d4
+r2 = (px - ax*d6)^2 + (py - ay*d6)^2 - d4^2;
+if r2 < 0, return; end                                   % fuera de alcance
+q1 = atan2(py - ay*d6, px - ax*d6) - atan2(-d4, sqrt(r2));
+
+% 2) q5: muñeca (raíz + -> q5 > 0, muñeca plegada hacia la base)
+S5 = sqrt((-sin(q1)*nx + cos(q1)*ny)^2 + (-sin(q1)*ox + cos(q1)*oy)^2);
+if S5 < 1e-6, return; end                                % singularidad de muñeca
+q5 = atan2(S5, sin(q1)*ax - cos(q1)*ay);
+
+% 3) q6: giro de la herramienta sobre su eje (vectores n y o)
+q6 = atan2((-sin(q1)*ox + cos(q1)*oy)/S5, (sin(q1)*nx - cos(q1)*ny)/S5);
+
+% 4) q2+q3+q4: inclinación total del brazo en su plano (vector a)
+q234 = atan2(-az/S5, -(cos(q1)*ax + sin(q1)*ay)/S5);
+
+% 5) q2 y q3: brazo planar de dos eslabones (a2, a3), ley de cosenos con atan2 (codo arriba)
+B1 = cos(q1)*px + sin(q1)*py - d5*sin(q234) + d6*cos(q234)*S5;
+B2 = pz - d1 + d5*cos(q234) + d6*sin(q234)*S5;
+A  = -2*B2*a2;
+B  =  2*B1*a2;
+C  =  B1^2 + B2^2 + a2^2 - a3^2;
+disc = A^2 + B^2 - C^2;
+if disc < 0, return; end                                 % fuera de alcance
+q2  = atan2(B, A) - atan2(C, sqrt(disc));
+q23 = atan2((B2 - a2*sin(q2))/a3, (B1 - a2*cos(q2))/a3);
+q3  = q23 - q2;
+
+% 6) q4: lo que falta de la suma
+q4 = q234 - q23;
+
+% Normaliza a [-pi, pi] y continuidad con la solución anterior
+q  = atan2(sin([q1; q2; q3; q4; q5; q6]), cos([q1; q2; q3; q4; q5; q6]));
+dq = q - q_prev(:);
+q  = q_prev(:) + atan2(sin(dq), cos(dq));
+ok = true;
+end
+
+
+function T = cd_ur15(q)
+%% Cinemática directa (DH estándar) para verificar la CI
+a     = [0, -0.6475, -0.5164, 0, 0, 0];
+d     = [0.2186, 0, 0, 0.1824, 0.1361, 0.1434];
+alpha = [pi/2, 0, 0, pi/2, -pi/2, 0];
+T = eye(4);
+for i = 1:6
+    ct = cos(q(i)); st = sin(q(i)); ca = cos(alpha(i)); sa = sin(alpha(i));
+    T = T * [ct, -st*ca,  st*sa, a(i)*ct;
+             st,  ct*ca, -ct*sa, a(i)*st;
+             0,   sa,     ca,    d(i);
+             0,   0,      0,     1];
+end
 end
 ```
 
-**Tabla 7.** Comparación entre la CI geométrica y el control cinemático en Simulink.
+**Tabla 7.** Lectura del *Display* del bloque.
 
-| Condición | Resultado |
-|:--|:--|
-| Robot en HOME | CI = $$[0,\ -90,\ -90,\ -90,\ 90,\ 180]^\circ$$, diferencia con el integrador: 0° |
-| Durante una entrega | Diferencia máxima de 0.64°, debida al error de seguimiento de milímetros: la CI resuelve la posición deseada y el integrador está en la real |
+| Condición | Fila 1 (geométrica, R1) | Fila 2 (geométrica, R2) | Fila 3 (diferencial) |
+|:--|:--|:--|:--|
+| Robot en HOME | $$[0,\ -90,\ -90,\ -90,\ 90,\ 180]^\circ$$; error de CD ≈ 0 mm | $$[0,\ -86.2,\ -109.2,\ -29.6,\ 90,\ 90]^\circ$$; error de CD ≈ 0 mm | Igual a la fila 1; diferencia 0° |
+| Durante una entrega | Solución con la pinza vertical | Solución con la pinza inclinada | Diferencia ≈ 1°, por el error de seguimiento de milímetros |
 
 {: .note }
 > **En resumen:** la CI geométrica calcula los ángulos de una pose de forma directa; la CI diferencial llega a ellos poco a poco, integrando el jacobiano. El proyecto implementa ambas y verifica en línea que producen la misma configuración.

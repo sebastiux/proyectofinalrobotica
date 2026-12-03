@@ -137,6 +137,7 @@ Cada prueba en RoboDK se reportó mediante una captura con una discrepancia obse
 | 8 | Interpenetración de la botella con la pinza | Sujeción a 0.11 m en una botella de 0.29 m: la tapa invadía la brida | Sujeción por el cuello (0.255 m) con menor apertura | Tapa 2.3 cm por debajo de la pinza |
 | 9 | (detectado en la réplica) | Con la sujeción alta, la base de la botella alcanzaba los dedos del operador durante la perturbación | Altura de aproximación de 0.75 m | 3.3 cm |
 | 10 | Requerimiento de mayor velocidad | Margen disponible respecto a los límites articulares | Reducción de duraciones hasta el 92 % del límite; retorno desde el contenedor de 2.4 s (giro de base ≈ 100°) | Entrega: 8.6 → 6.7 s; retirada: 10.7 → 7.9 s |
+| 11 | Requerimiento de movimientos más pausados para la demostración | Margen de seguridad adicional y movimiento más legible para el operador | Duraciones de tramo ×1.5 (entrega y retirada) y ×1.25 (trayectoria perturbada) | Entrega: 10.1 s; retirada: 11.9 s; perturbada: 20.4 s; velocidad articular ≤ 61 % |
 
 [![Rama de la muñeca]({{ '/assets/img/trayectorias/rama-muneca.png' | relative_url }})]({{ '/assets/img/trayectorias/rama-muneca.png' | relative_url }})
 
@@ -194,16 +195,16 @@ La fase inicial $$\varphi_0$$ se calcula a partir del punto de inicio, lo que as
 
 ## 6. Resultados
 
-**Tabla 4.** Métricas de desempeño obtenidas con los parámetros finales de Simulink.
+**Tabla 4.** Métricas de desempeño obtenidas con los parámetros finales de Simulink (v12).
 
 | Ciclo | Duración [s] | Error máx. [mm] | Pico q̇ / límite | Mín. \|det Ja\| | Eslabones ↔ operador [cm] | Eslabones ↔ escritorio [cm] | Objeto ↔ operador [cm] |
 |:--|--:|--:|--:|--:|--:|--:|--:|
-| Entrega del plátano | 6.7 | 6.5 | 55 % | 0.185 | 10.9 | 9.6 | 5.5 |
-| Entrega de la manzana | 6.7 | 6.2 | 53 % | 0.216 | 11.6 | 12.0 | 5.6 |
-| Entrega de la naranja | 6.7 | 6.4 | 53 % | 0.216 | 11.6 | 12.0 | 5.6 |
-| Retirada (fruta) | 7.9 | 10.3 | 92 % | 0.121 | 11.5 | 16.2 | 3.6 |
-| Retirada (botella) | 7.9 | 10.6 | 92 % | 0.121 | 17.5 | 16.2 | 3.0 |
-| Trayectoria perturbada | 16.2 | 4.0 | 37 % | 0.197 | 13.9 | 16.3 | 3.3 |
+| Entrega del plátano | 10.1 | 4.0 | 36 % | 0.185 | 10.9 | 9.7 | 5.6 |
+| Entrega de la manzana | 10.1 | 3.8 | 35 % | 0.217 | 11.6 | 12.0 | 5.6 |
+| Entrega de la naranja | 10.1 | 3.9 | 35 % | 0.217 | 11.6 | 12.0 | 5.6 |
+| Retirada (fruta) | 11.9 | 6.4 | 61 % | 0.122 | 11.6 | 16.3 | 3.6 |
+| Retirada (botella) | 11.9 | 6.5 | 61 % | 0.122 | 17.5 | 16.3 | 3.0 |
+| Trayectoria perturbada | 20.4 | 3.0 | 29 % | 0.197 | 13.9 | 16.2 | 3.3 |
 
 Las distancias de los eslabones se miden sobre su eje (radio ≈ 6 cm); la del objeto, sobre su superficie.
 

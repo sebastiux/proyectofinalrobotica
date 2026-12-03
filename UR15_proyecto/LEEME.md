@@ -14,7 +14,7 @@ que está en el extremo del escritorio.
 |---|---|
 | 1. Cinemática directa | `cd_UR15.m`, bloque *Cinemática directa UR15* del Simulink |
 | 2. Control cinemático | `Cntr_Cin_UR15_RoboDk.slx` (posición + orientación, entrega por voz) |
-| 3. CI geométrica, 2 orientaciones | `ci_UR15.m`, `ci_dos_orientaciones_UR15.m`, `entrega_CI_UR15.m` (R1 hacia abajo para tomar, R2 inclinada 45° para entregar). En Simulink, el bloque **Cinemática inversa UR15** llama a `ci_UR15` en cada paso y muestra q de la CI y su diferencia con el integrador |
+| 3. CI geométrica, 2 orientaciones | `ci_UR15.m`, `ci_dos_orientaciones_UR15.m`, `entrega_CI_UR15.m` (R1 hacia abajo para tomar, R2 inclinada 45° para entregar). En Simulink, el bloque **Cinemática inversa UR15** contiene el código de la CI geométrica y su Display muestra: fila 1 = CI geométrica con R1, fila 2 = CI geométrica con R2, fila 3 = CI diferencial (integrador del control) y su diferencia con la geométrica |
 | Trayectorias: quíntico + trapezoidal | `quintico.m`, `trapezoidal.m` (script) y bloque de trayectorias (Simulink) |
 | Escenario | `crear_escenario_UR15.m` + `mesa.stl`, `pedestal.stl`, carpeta `modelos/` |
 | Escena en RoboDK (pinza, frutas, entrega) | `RoboDK_escena_UR15.m` |
@@ -33,7 +33,7 @@ que está en el extremo del escritorio.
 2. `actualizar_modelo_UR15` (tiempo real; el bloque ya es discreto por el Digital Clock).
 3. `pip install vosk sounddevice` y copia `vosk-model-small-ru-0.22` a esta carpeta.
 
-## Demo A — Simulink (control cinemático): entrega 6.7 s, basura 7.9 s, vodka 16.2 s
+## Demo A — Simulink (control cinemático): entrega 10.1 s, basura 11.9 s, vodka 20.4 s
 1. `python hmi_voz.py` → elige micrófono → **Проверить вход** → **Начать распознавание**.
 2. MATLAB: `reset_ambiente_UR15` y Run. Espera "MATLAB / Simulink" en verde en la HMI.
 3. Di банан / яблоко / апельсин / мусор / водка (o usa los botones).

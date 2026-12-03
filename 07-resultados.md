@@ -38,16 +38,16 @@ math: true
 
 | Ciclo | Duración | Error máximo de seguimiento | Pico de velocidad articular | Distancia mínima eslabones–operador* |
 |:--|--:|--:|--:|--:|
-| Entrega | 6.7 s | 6.5 mm | 55 % del límite | 10.9 cm |
-| Retirada | 7.9 s | 10.6 mm | 92 % del límite | 11.5 cm |
-| Trayectoria perturbada | 16.2 s | 4.0 mm | 37 % del límite | 13.9 cm |
+| Entrega | 10.1 s | 4.0 mm | 36 % del límite | 10.9 cm |
+| Retirada | 11.9 s | 6.5 mm | 61 % del límite | 11.6 cm |
+| Trayectoria perturbada | 20.4 s | 3.0 mm | 29 % del límite | 13.9 cm |
 
 \* Medida sobre el eje del eslabón (radio ≈ 6 cm). El desglose por objeto se presenta en la [Tabla 4 de Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}#6-resultados).
 
 - **Tareas completadas.** El sistema completa las tres tareas: entrega de cada fruta en la palma, retirada de cualquier objeto sostenido (incluida la botella) con depósito en el contenedor, y entrega de la botella con trayectoria perturbada y aproximación en espiral.
 - **Orientación y singularidades.** El eje de aproximación permanece vertical durante todo el ciclo, y la manipulabilidad satisface $$\lvert\det J_a\rvert\ge0.12$$.
 - **Desempeño temporal.** La simulación se ejecuta en tiempo real con la escena completa (≈ 43 400 triángulos).
-- **Cinemática inversa.** La solución geométrica reproduce cada punto de paso con error de cinemática directa del orden de $$10^{-15}$$, para ambas orientaciones. En Simulink, el bloque *Cinemática inversa UR15* coincide con el control cinemático: 0° en HOME y menos de 1° durante el movimiento.
+- **Cinemática inversa.** La solución geométrica reproduce cada punto de paso con error de cinemática directa del orden de $$10^{-15}$$, para ambas orientaciones. En Simulink, el bloque *Cinemática inversa UR15* resuelve la CI geométrica con R1 y R2 y la compara con la CI diferencial del control: 0° en HOME y alrededor de 1° durante el movimiento.
 - **Reposo.** En reposo en HOME, los Scopes de Simulink registran errores de posición del orden de $$10^{-15}$$ m (véase [Simulink]({{ '/05-simulink/' | relative_url }}#8-gráficas-de-simulink)).
 
 [![Escena final]({{ '/assets/img/robodk/escena-final.png' | relative_url }})]({{ '/assets/img/robodk/escena-final.png' | relative_url }})

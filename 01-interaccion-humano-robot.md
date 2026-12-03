@@ -119,7 +119,7 @@ RoboDK no detiene el movimiento ante una colisión, solo la señala. Por ello, l
 | Rama de muñeca plegada hacia el robot ($$\sigma_d=[-3\pi/2,\ \pi/2,\ \pi]$$) | Con la rama alternativa, el antebrazo invadía el volumen del brazo del operador durante la entrega | Distancia eje–operador: de 0.1 cm a 11.6 cm |
 | Reubicación del contenedor en la región libre | La ruta previa intersecaba el mueble alto del escritorio (0.59 m) | Distancia eslabones–escritorio ≥ 16 cm |
 | Sujeción de la botella por el cuello y aproximación a 0.75 m | La sujeción a media altura provocaba la interpenetración botella–pinza; la sujeción alta reducía la holgura con los dedos del operador | Distancia botella–operador ≥ 3.0 cm |
-| Velocidad articular acotada | Límites del UR15: 120 °/s en base y hombro, 180 °/s en codo y muñeca | Máximo: 92 % (retirada), 55 % (entrega), 37 % (botella) |
+| Velocidad articular acotada | Límites del UR15: 120 °/s en base y hombro, 180 °/s en codo y muñeca | Máximo: 61 % (retirada), 36 % (entrega), 29 % (botella) |
 | Alejamiento de singularidades | Cerca de una singularidad, la pseudoinversa produce velocidades no acotadas | $$\lvert\det J_a\rvert \ge 0.12$$ en todos los ciclos |
 | Aproximaciones verticales a la palma | El objeto desciende y asciende en línea recta | Aproximación de 0.12 m sobre la mano |
 
@@ -163,7 +163,7 @@ El comando водка ejecuta la misma tarea de entrega con un estilo de movimie
 
 - **Perturbación cuasiperiódica.** A la trayectoria nominal se superpone una suma de senoides de frecuencias inconmensurables, modulada por $$\sin^2(\pi\tau/T)$$, que se anula, junto con su derivada, en los extremos de cada tramo.
 - **Aproximación en espiral.** La botella describe 1.5 revoluciones sobre la mano con radio decreciente de 0.08 m a 0 antes del descenso final.
-- **Duración extendida.** 16.2 s, frente a 6.7 s de una entrega nominal.
+- **Duración extendida.** 20.4 s, frente a 10.1 s de una entrega nominal.
 
 [![Espiral]({{ '/assets/img/trayectorias/espiral-borracho.png' | relative_url }})]({{ '/assets/img/trayectorias/espiral-borracho.png' | relative_url }})
 

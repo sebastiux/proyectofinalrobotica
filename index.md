@@ -33,8 +33,8 @@ El sistema ejecuta tres tareas colaborativas:
 
 Todas las trayectorias se verificaron en simulación contra las mallas geométricas del operador y del mobiliario antes de su ejecución. En todos los ciclos se obtuvo:
 
-- un error de seguimiento máximo de 10.6 mm;
-- velocidades articulares por debajo del 92 % de los límites del fabricante;
+- un error de seguimiento máximo de 6.5 mm;
+- velocidades articulares por debajo del 61 % de los límites del fabricante;
 - una distancia mínima de 10.9 cm entre el eje de los eslabones y el operador.
 
 **Palabras clave:** interacción humano-robot, control cinemático, jacobiano aumentado, planeación de trayectorias, polinomio quíntico, reconocimiento de voz, UR15, RoboDK.
@@ -61,7 +61,7 @@ En este trabajo se integra una cadena completa, desde la palabra hablada hasta e
 |:--|:--|:--|
 | Cinemática directa | Convención de Denavit–Hartenberg estándar con los parámetros del UR15 (`cd_UR15.m` y bloque de Simulink) | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
 | Control cinemático a un punto en el espacio | Ley de control en velocidad con pseudoinversa del jacobiano aumentado y prealimentación | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}), [Simulink]({{ '/05-simulink/' | relative_url }}) |
-| Cinemática inversa geométrica con al menos dos orientaciones | Solución analítica `ci_UR15.m` evaluada con **R1** (eje de aproximación vertical) y **R2** (inclinado 45°); verificada en línea en Simulink con el bloque *Cinemática inversa UR15* | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
+| Cinemática inversa geométrica con al menos dos orientaciones | Solución analítica `ci_UR15.m` evaluada con **R1** (eje de aproximación vertical) y **R2** (inclinado 45°); implementada también dentro de Simulink en el bloque *Cinemática inversa UR15*, que la compara con la CI diferencial del control | [Cinemática]({{ '/03-cinematica-control/' | relative_url }}) |
 | Planeación de trayectorias con al menos dos métodos (quíntico obligatorio) | Escalamiento temporal **quíntico** y **trapezoidal LSPB**, seleccionables | [Trayectorias]({{ '/04-trayectorias-ia/' | relative_url }}) |
 | Escenario de interacción humano-robot | Comandos de voz, entrega y retirada en la mano del operador, verificación de holguras | [HRI]({{ '/01-interaccion-humano-robot/' | relative_url }}) |
 
@@ -69,11 +69,11 @@ En este trabajo se integra una cadena completa, desde la palabra hablada hasta e
 
 | Comando (ruso) | Transliteración | Tarea | Duración del ciclo |
 |:--|:--|:--|--:|
-| банан | *banán* | Entrega del plátano en la mano del operador | 6.7 s |
-| яблоко | *iábloka* | Entrega de la manzana | 6.7 s |
-| апельсин | *apelsín* | Entrega de la naranja | 6.7 s |
-| мусор | *músar* ("basura") | Retirada del objeto sostenido por el operador y depósito en el contenedor | 7.9 s |
-| водка | *vódka* | Entrega de la botella con trayectoria perturbada y aproximación en espiral | 16.2 s |
+| банан | *banán* | Entrega del plátano en la mano del operador | 10.1 s |
+| яблоко | *iábloka* | Entrega de la manzana | 10.1 s |
+| апельсин | *apelsín* | Entrega de la naranja | 10.1 s |
+| мусор | *músar* ("basura") | Retirada del objeto sostenido por el operador y depósito en el contenedor | 11.9 s |
+| водка | *vódka* | Entrega de la botella con trayectoria perturbada y aproximación en espiral | 20.4 s |
 
 ---
 
