@@ -81,7 +81,7 @@ Además de las iteraciones de diseño de trayectorias ([sección 4 de Trayectori
 2. **Control cinemático.** El control de velocidad resuelto con jacobiano aumentado satisface simultáneamente la referencia de posición y la restricción de orientación. Con prealimentación de velocidad, el error de seguimiento se mantiene en el orden de milímetros con ganancias unitarias.
 3. **Seguridad en HRI.** Las interferencias con el operador y el mobiliario se resolvieron mediante decisiones geométricas (rama de la muñeca, ubicación del contenedor, punto de sujeción), no mediante la sintonía de ganancias o duraciones.
 4. **Planeación de trayectorias.** El perfil quíntico produce movimientos con aceleración continua, adecuados en proximidad de personas; el perfil LSPB se conserva como alternativa seleccionable.
-5. **Metodología.** La verificación numérica previa contra las mallas reales y los límites del fabricante redujo el número de iteraciones en el simulador. No obstante, algunos defectos solo se manifestaron en la validación gráfica, lo que confirma la complementariedad de ambos enfoques.
+5. **Metodología.** La verificación numérica previa, realizada con asistencia de un modelo de lenguaje [Anthropic, 2026], contra las mallas reales y los límites del fabricante redujo el número de iteraciones en el simulador. No obstante, algunos defectos solo se manifestaron en la validación gráfica, lo que confirma la complementariedad de ambos enfoques.
 
 ## 5. Trabajo futuro
 
@@ -102,3 +102,4 @@ Además de las iteraciones de diseño de trayectorias ([sección 4 de Trayectori
 8. Universal Robots, "DH parameters for calculations of kinematics and dynamics," Universal Robots Support.
 9. Alpha Cephei, *Vosk Speech Recognition Toolkit*. [En línea]. Disponible: https://alphacephei.com/vosk/
 10. RoboDK, *RoboDK API for MATLAB*. [En línea]. Disponible: https://robodk.com/doc/en/RoboDK-API.html
+11. Anthropic, *Claude Opus 5.5* [Modelo de lenguaje de gran escala], 2026. Empleado como asistente en el diseño y la verificación numérica de trayectorias, la depuración del sistema, el procesamiento de los modelos 3D y la redacción de esta documentación, nov.–dic. 2026. [En línea]. Disponible: https://www.anthropic.com/claude

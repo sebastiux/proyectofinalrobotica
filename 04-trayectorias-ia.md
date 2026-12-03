@@ -7,7 +7,7 @@ math: true
 
 # Planeación de trayectorias: metodología de diseño asistida por IA
 
-Las trayectorias se diseñaron con apoyo de un modelo de lenguaje (Claude, Anthropic), que actuó como asistente de diseño. Esta sección documenta su razonamiento:
+Las trayectorias se diseñaron con apoyo de un modelo de lenguaje, Claude Opus 5.5 [Anthropic, 2026], que actuó como asistente de diseño. Esta sección documenta su razonamiento:
 
 - la formalización de cada tarea;
 - la elección del escalamiento temporal;
@@ -87,7 +87,7 @@ $$
 
 ### 4.1 Verificación numérica
 
-Al no disponer de MATLAB en el entorno del asistente, el lazo de Simulink se replicó en Python con componentes equivalentes.
+Al no disponer de MATLAB en el entorno de ejecución del asistente [Anthropic, 2026], el lazo de Simulink se replicó en Python con componentes equivalentes.
 
 **Tabla 2.** Correspondencia entre el modelo de Simulink y su réplica numérica.
 

@@ -133,4 +133,4 @@ El código fuente completo se encuentra en el directorio [`UR15_proyecto/`](http
 - La última sección reporta los **resultados y conclusiones**.
 
 {: .note }
-> El diseño de las trayectorias y la depuración del sistema se realizaron con apoyo de un modelo de lenguaje (Claude, Anthropic). La sección [Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}) documenta esa metodología, incluidas las hipótesis formuladas, su verificación numérica y las correcciones derivadas de cada prueba en el simulador.
+> El diseño de las trayectorias y la depuración del sistema se realizaron con apoyo de un modelo de lenguaje, Claude Opus 5.5 [Anthropic, 2026]. La sección [Trayectorias: proceso de diseño con IA]({{ '/04-trayectorias-ia/' | relative_url }}) documenta esa metodología, incluidas las hipótesis formuladas, su verificación numérica y las correcciones derivadas de cada prueba en el simulador.
